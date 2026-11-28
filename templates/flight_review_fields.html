@@ -2,7 +2,7 @@
 <section class="flight-review-editor" aria-labelledby="experience-heading">
   <h2 id="experience-heading">Your experience</h2>
   {{ rating_input('overall_rating', values, errors) }}
-  <details class="rating-categories" open>
+  <details class="rating-categories"{% if show_rating_details %} open{% endif %}>
     <summary>Rate individual aspects <span class="field-hint">Optional</span></summary>
     <p class="field-hint">Skip anything you didn’t use or that wasn’t available.</p>
     {% for field in rating_fields[1:] %}
@@ -10,7 +10,7 @@
     {% endfor %}
   </details>
   <div class="form-field">
-    <label for="review">Your review <span class="field-hint">Optional</span></label>
+    <label for="review">{{ labels.review }} <span class="field-hint">Optional</span></label>
     <textarea id="review" name="review" rows="4" maxlength="5000"
               aria-describedby="review-limit{% if 'review' in errors %} error-review{% endif %}"
               {% if 'review' in errors %}aria-invalid="true"{% endif %}>{{ values.review }}</textarea>

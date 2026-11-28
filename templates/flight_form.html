@@ -3,7 +3,9 @@
 {% set title = 'Edit flight' if editing else 'Add flight' %}
 {% macro feedback(key) %}
   {% if key in errors %}
-    <p class="form-error" id="error-{{ key }}" role="alert">{{ errors[key] }}</p>
+    <p class="form-error" id="error-{{ key }}"{% if not details %} role="alert"{% endif %}>
+      {{ errors[key] }}
+    </p>
   {% endif %}
 {% endmacro %}
 {% macro invalid(key) %}

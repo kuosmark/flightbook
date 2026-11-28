@@ -8,7 +8,7 @@
   <form method="post" class="form-actions">
     <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
     <button class="button" type="submit">Delete flight</button>
-    <a href="{{ url_for('flight_detail', flight_id=flight.id) }}">Cancel</a>
+    <a href="{{ url_for('flight_detail', flight_id=flight.id, **return_params) }}">Cancel</a>
   </form>
 </section>
 {% endblock %}

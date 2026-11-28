@@ -12,7 +12,7 @@
     {% endfor %}
     <input type="hidden" name="find" value="{{ field }}">
     <div class="form-field">
-      <label for="q">City or airport name</label>
+      <label for="q">City, airport name, or IATA code</label>
       <input id="q" name="q" value="{{ query }}" maxlength="100" autofocus>
     </div>
     <div class="form-actions">
@@ -35,7 +35,7 @@
       {% endif %}
     {% elif searched %}
       {% if 2 <= query|length <= 100 %}
-        <p role="status">No airports found. Try another name, or go back and enter the code.</p>
+        <p role="status">No airports found. Try another city, airport name, or IATA code.</p>
       {% else %}
         <p role="status">Enter 2–100 characters.</p>
       {% endif %}

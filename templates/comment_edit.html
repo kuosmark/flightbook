@@ -8,7 +8,7 @@
     {% include "comment_fields.html" %}
     <div class="form-actions">
       <button class="button" type="submit">Save comment</button>
-      <a href="{{ url_for('flight_detail', flight_id=comment.flight_id, _anchor='comment-' ~ comment.id) }}">Cancel</a>
+      <a href="{{ detail_url }}">Cancel</a>
     </div>
   </form>
 </section>

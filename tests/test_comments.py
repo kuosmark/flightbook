@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from html_helpers import Page, csrf_token
 from app import app
@@ -14,7 +14,7 @@ import flights
 import users
 
 
-class CommentsTest(unittest.TestCase):
+class CommentCase(unittest.TestCase):
     """Exercise comment requests against a real isolated SQLite diary."""
 
     def setUp(self):
@@ -61,6 +61,10 @@ class CommentsTest(unittest.TestCase):
         with app.app_context():
             return [dict(row) for row in db.query(
                 "SELECT id, flight_id, user_id, body, created_at FROM comments ORDER BY id")]
+
+
+class CommentsTest(CommentCase):
+    """Public comments and author or flight-owner permissions."""
 
     def test_public_read_links_timestamp_and_oldest_first(self):
         """Guests see author attribution and chronological comments for this flight only."""
@@ -157,6 +161,39 @@ class CommentsTest(unittest.TestCase):
         self.assertEqual(urlsplit(response.location).path, self.path)
         self.assertEqual(self.rows(), [before | {"body": "Updated\ncomment"}])
 
+    def test_discussion_actions_keep_history_and_page(self):
+        """Rendered comment actions retain the traveller, filter and page on every return."""
+        with app.app_context():
+            values = dict(flights.get_flight(self.flight_id))
+            for _ in range(flights.PAGE_SIZE):
+                flights.save(values, self.owner)
+        history = "/travellers/FlightOwner?page=2&from=HEL"
+        detail = next(link for link in Page(self.client.get(history)).links
+                      if urlsplit(link).path == self.path)
+        page = Page(self.client.get(detail))
+        create = next(action for action in page.csrf_tokens if action.startswith(self.path))
+        error = self.post(create, body=" ")
+        self.assertEqual(error.status_code, 400)
+        back = next(link for link in page.links if urlsplit(link).fragment.startswith("flight-"))
+        self.assertIn(back, Page(error).links)
+        created = self.post(create, body="On the way home.")
+        comment_id = self.rows()[0]["id"]
+        comment_url = f"{detail}#comment-{comment_id}"
+        self.assertEqual(created.location, comment_url)
+        page = Page(self.client.get(created.location))
+        for action in ("edit", "delete"):
+            path = next(link for link in page.links
+                        if urlsplit(link).path == f"/comments/{comment_id}/{action}")
+            self.assertIn(comment_url, Page(self.client.get(path)).links)
+            if action == "edit":
+                invalid = self.post(path, body=" ")
+                self.assertIn(comment_url, Page(invalid).links)
+                self.assertEqual(self.post(path, body="Edited").location, comment_url)
+            else:
+                deleted = self.post(path)
+                self.assertEqual(deleted.location, detail + "#comments")
+                self.assertIn(back, Page(self.client.get(deleted.location)).links)
+
     def test_edit_validation_preserves_stored_value_and_draft(self):
         """An invalid edit keeps the submitted draft while leaving the database unchanged."""
         comment_id = self.add()
@@ -182,11 +219,12 @@ class CommentsTest(unittest.TestCase):
                 page = Page(self.client.get(self.path))
                 self.assertEqual(edit_path in page.links, can_edit)
                 self.assertEqual(delete_path in page.links, can_delete)
+                denied_get = 302 if actor is None else 403
                 denied = 401 if actor is None else 403
                 self.assertEqual(self.client.get(edit_path).status_code,
-                                 200 if can_edit else denied)
+                                 200 if can_edit else denied_get)
                 self.assertEqual(self.client.get(delete_path).status_code,
-                                 200 if can_delete else denied)
+                                 200 if can_delete else denied_get)
                 if not can_edit:
                     self.assertEqual(self.post(edit_path, body="Forged").status_code, denied)
                 if not can_delete:
@@ -209,6 +247,8 @@ class CommentsTest(unittest.TestCase):
                 self.assertEqual(response.status_code, 302)
                 self.assertEqual(urlsplit(response.location).path, self.path)
                 self.assertEqual(self.rows(), [])
+                self.assertIn(b"Comment deleted.", self.client.get(response.location).data)
+                self.assertNotIn(b"Comment deleted.", self.client.get(self.path).data)
 
     def test_every_mutating_form_has_csrf_protection(self):
         """Missing or wrong tokens cannot create, edit, or delete persisted comments."""
@@ -239,7 +279,8 @@ class CommentsTest(unittest.TestCase):
                                                body="Hello").status_code, expected)
                     for action in ("edit", "delete"):
                         path = f"/comments/{missing_id}/{action}"
-                        self.assertEqual(self.client.get(path).status_code, expected)
+                        self.assertEqual(self.client.get(path).status_code,
+                                         302 if actor is None else expected)
                         self.assertEqual(self.post(path, body="Hello").status_code, expected)
         self.assertEqual(self.post(self.path + "/comments", body="Hello").status_code, 401)
 
@@ -248,7 +289,9 @@ class CommentsTest(unittest.TestCase):
         self.add()
         other_id = self.add("Keep this comment.", self.other_flight_id)
         self.sign_in(self.owner)
-        self.assertEqual(self.post(self.path + "/delete").status_code, 302)
+        response = self.post(self.path + "/delete")
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(b"Flight deleted.", self.client.get(response.location).data)
         rows = self.rows()
         self.assertEqual([row["id"] for row in rows], [other_id])
         self.assertEqual(rows[0]["body"], "Keep this comment.")
@@ -262,3 +305,40 @@ class CommentsTest(unittest.TestCase):
             self.assertEqual(len(db.query("SELECT id FROM users")), 3)
             self.assertEqual(len(db.query("SELECT id FROM flights")), 2)
         self.add("Comment after upgrade.")
+
+
+class CommentRecoveryTest(CommentCase):
+    """Return readers to the discussion after sign-in or an expired submission."""
+
+    def test_login_to_comment_returns_to_the_discussion(self):
+        """A login retry preserves the flight, list filters and comments anchor."""
+        self.sign_in(None)
+        target = self.path + "?airline=A%26B&page=2"
+        page = Page(self.client.get(target))
+        account_links = [link for link in page.links if link.startswith("/login?")]
+        self.assertEqual(len(account_links), 2)
+        self.assertEqual(account_links[0], account_links[1])
+        self.assertIn(account_links[0].replace("/login?", "/register?", 1), page.links)
+        form = Page(self.client.get(account_links[0]))
+        action = next(iter(form.csrf_tokens))
+        retry = self.client.post(action, data=form.values | {"username": "CommentAuthor"})
+        self.assertEqual(retry.status_code, 400)
+        form = Page(retry)
+        action = next(iter(form.csrf_tokens))
+        response = self.client.post(action, data=form.values | {"password": "a long test password"})
+        destination = urlsplit(response.location)
+        self.assertEqual(destination.path, self.path)
+        self.assertEqual(parse_qs(destination.query), {"airline": ["A&B"], "page": ["2"]})
+        self.assertEqual(destination.fragment, "comments")
+        self.assertEqual(self.rows(), [])
+
+    def test_expired_comment_links_back_to_discussion(self):
+        """Expired or unsigned comment submissions have a safe path back."""
+        expired = self.client.post(self.path + "/comments", data={"body": "Draft"})
+        self.assertEqual(expired.status_code, 403)
+        self.assertIn(self.path + "#comments", Page(expired).links)
+        self.sign_in(None)
+        response = self.post(self.path + "/comments", body="Draft")
+        self.assertEqual(response.status_code, 401)
+        self.assertIn(b"Flightbook", response.data)
+        self.assertEqual(self.rows(), [])

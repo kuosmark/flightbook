@@ -87,7 +87,7 @@ class FlightsTest(unittest.TestCase):
 
     def test_filters_hidden_for_empty_lists_but_available_for_searches(self):
         """Hide unused search controls without trapping an empty or invalid search."""
-        for route in ("/", "/my-flights"):
+        for route in ("/", "/travellers/Traveller"):
             for query in ("", "?filter=1"):
                 page = self.client.get(route + query)
                 self.assertIn(b"No flights yet", page.data)
@@ -95,10 +95,10 @@ class FlightsTest(unittest.TestCase):
         self.sign_in(self.other)
         self.create(airline="Finnair")
         self.sign_in(self.owner)
-        self.assertNotIn(b"Filter flights", self.client.get("/my-flights").data)
+        self.assertNotIn(b"Filter flights", self.client.get("/travellers/Traveller").data)
         self.assertIn(b"Filter flights", self.client.get("/").data)
         self.create(airline="Finnair")
-        for route in ("/", "/my-flights"):
+        for route in ("/", "/travellers/Traveller"):
             page = self.client.get(route + "?airline=Missing")
             self.assertIn(b"No flights match these filters.", page.data)
             self.assertIn(b"Filter flights", page.data)
@@ -121,7 +121,7 @@ class FlightsTest(unittest.TestCase):
                                   "aircraft": "Airbus A350", "seat": "12A",
                                   "cabin_id": "3", "purpose_id": "7"}
         self.assertEqual({field: edit_values.get(field) for field in flights.FIELDS}, expected)
-        for route, public in (("/", True), ("/my-flights", False)):
+        for route, public in (("/", True), ("/travellers/Traveller", False)):
             listing = self.client.get(route)
             self.assertIn(b">15 Jan 2025</time>", listing.data)
             self.assertIn(b"Finnair AY123", listing.data)
@@ -139,6 +139,132 @@ class FlightsTest(unittest.TestCase):
         self.assertEqual(self._submit_rendered_form(path + "/delete").status_code, 302)
         self.assertEqual(self.client.get(path).status_code, 404)
 
+    def test_edit_preserves_originating_list(self):
+        """Cancel and save return to the same flight and keep its history back link."""
+        path = self.create(airline="A&B")
+        for source in ("/", "/travellers/Traveller"):
+            listing = Page(self.client.get(source, query_string={"from": "HEL", "airline": "&"}))
+            detail = next(link for link in listing.links if urlsplit(link).path == path)
+            page = Page(self.client.get(detail))
+            back = next(link for link in page.links
+                        if urlsplit(link).fragment.startswith("flight-"))
+            edit = next(link for link in page.links if urlsplit(link).path == path + "/edit")
+            delete = next(link for link in page.links if urlsplit(link).path == path + "/delete")
+            self.assertIn(detail, Page(self.client.get(delete)).links)
+            form = Page(self.client.get(edit))
+            self.assertIn(detail, form.links)
+            invalid = self.post(edit, form.values | {"departure_code": "?", "action": "save"})
+            self.assertEqual(invalid.status_code, 400)
+            self.assertIn(detail, Page(invalid).links)
+            saved = self.post(edit, form.values | {"seat": "21A", "action": "save"})
+            self.assertEqual(saved.location, detail)
+            self.assertIn(back, Page(self.client.get(saved.location)).links)
+
+    @patch.object(flights, "PAGE_SIZE", 2)
+    def test_cancel_add_from_each_list_and_form_step(self):
+        """Cancel returns to the same filtered page from either step of Add flight."""
+        filters = {"from": "HEL", "to": "AMS", "airline": "A&B", "flight_number": "AY123"}
+        with app.app_context():
+            for _ in range(3):
+                flights.save(self.values | {"airline": "A&B", "flight_number": "AY123"}, self.other)
+        for source in ("/", "/travellers/Another"):
+            query = filters | {"page": "2"}
+            listing = Page(self.client.get(source, query_string=query))
+            add = next(link for link in listing.links if urlsplit(link).path == "/flights/new")
+            route = self.client.get(add)
+            details = self._submit_rendered_form(add, self.values | {"action": "continue"})
+            for name, step in (("route", route), ("details", details)):
+                with self.subTest(source=source, step=name):
+                    cancel = urlsplit(Page(step).links[-1])
+                    self.assertEqual(cancel.path, source)
+                    self.assertEqual(parse_qs(cancel.query), {k: [v] for k, v in query.items()})
+                    self.assertEqual(cancel.fragment, "history-heading" if source != "/" else "")
+                    self.assertEqual(flight_paths(Page(self.client.get(cancel.geturl())).links),
+                                     flight_paths(listing.links))
+
+    @patch.object(flights, "PAGE_SIZE", 2)
+    def test_delete_returns_to_remaining_filtered_page(self):
+        """Stay on page two until its final match is deleted, in Explore and a profile."""
+        for source, airline in (("/", "A&B"), ("/travellers/Traveller", "Finnair")):
+            with app.app_context():
+                for _ in range(4):
+                    flights.save(self.values | {"airline": airline}, self.owner)
+                if source != "/":
+                    flights.save(self.values | {"airline": airline}, self.other)
+            for count in (3, 2):
+                with self.subTest(source=source, remaining=count):
+                    query = {"from": "HEL", "airline": airline, "page": "2"}
+                    listing = Page(self.client.get(source, query_string=query))
+                    detail = next(link for link in listing.links if flight_paths([link]))
+                    delete = next(link for link in Page(self.client.get(detail)).links
+                                  if urlsplit(link).path.endswith("/delete"))
+                    result = self._submit_rendered_form(delete)
+                    self.assertEqual(result.status_code, 302)
+                    target = urlsplit(result.location)
+                    self.assertEqual(target.path, source)
+                    if count <= 2:
+                        del query["page"]
+                    self.assertEqual(parse_qs(target.query), {k: [v] for k, v in query.items()})
+                    returned = self.client.get(result.location)
+                    self.assertEqual(returned.status_code, 200)
+                    self.assertIn(b"Flight deleted.", returned.data)
+                    self.assertNotIn(urlsplit(detail).path, flight_paths(Page(returned).links))
+
+    @patch.object(flights, "PAGE_SIZE", 1)
+    def test_delete_on_unfiltered_explore_stays_in_explore(self):
+        """Dropping the page parameter must still lead back to Explore, even when empty."""
+        self.create()
+        self.create()
+        for source in ("/?page=2", "/"):
+            listing = Page(self.client.get(source))
+            detail = next(link for link in listing.links if flight_paths([link]))
+            delete = next(link for link in Page(self.client.get(detail)).links
+                          if urlsplit(link).path.endswith("/delete"))
+            result = self._submit_rendered_form(delete)
+            self.assertEqual(result.location, "/")
+            returned = self.client.get(result.location)
+            self.assertIn(b"Flight deleted.", returned.data)
+        self.assertIn(b"No flights yet", returned.data)
+
+    def test_delete_newly_saved_flight_returns_to_own_profile(self):
+        """A detail page opened after creation has no originating list."""
+        detail = self.create()
+        delete = next(link for link in Page(self.client.get(detail)).links
+                      if urlsplit(link).path.endswith("/delete"))
+        result = self._submit_rendered_form(delete)
+        self.assertEqual(urlsplit(result.location).path, "/travellers/Traveller")
+
+    def test_detail_drops_invalid_history_parameters(self):
+        """Keep valid filters while discarding a mismatched traveller or unsupported values."""
+        path = self.create()
+        page = Page(self.client.get(path, query_string={
+            "traveller": "Another", "page": "1000001", "from": "invalid",
+            "airline": "A&B", "unrelated": "ignore"}))
+        self.assertIn(path + "/edit?airline=A%26B", page.links)
+        self.assertIn("/?airline=A%26B#flight-" + path.split("/")[-1], page.links)
+
+    def test_edit_removing_last_match_keeps_history_reachable(self):
+        """If an edit empties the last page, return to the remaining filtered history."""
+        path = self.create(airline="Finnair")
+        with app.app_context():
+            for _ in range(flights.PAGE_SIZE):
+                flights.save(self.values | {"airline": "Finnair"}, self.owner)
+        history = "/travellers/Traveller?airline=Finnair&page=2"
+        detail = next(link for link in Page(self.client.get(history)).links
+                      if urlsplit(link).path == path)
+        edit = next(link for link in Page(self.client.get(detail)).links
+                    if urlsplit(link).path == path + "/edit")
+        form = Page(self.client.get(edit))
+        saved = self.post(edit, form.values | {"airline": "Other", "action": "save"})
+        back = next(link for link in Page(self.client.get(saved.location)).links
+                    if urlsplit(link).path == "/travellers/Traveller" and urlsplit(link).query)
+        self.assertEqual(urlsplit(back).path, "/travellers/Traveller")
+        self.assertEqual(parse_qs(urlsplit(back).query), {"airline": ["Finnair"]})
+        self.assertEqual(urlsplit(back).fragment, "history-heading")
+        history = self.client.get(back)
+        self.assertEqual(history.status_code, 200)
+        self.assertIn(b'id="history-heading"', history.data)
+
     def test_other_users_and_guests_cannot_modify_entries(self):
         """Reject direct URLs and forged POSTs, not just hide controls."""
         path = self.create(review="Original review", overall_rating="4")
@@ -151,12 +277,13 @@ class FlightsTest(unittest.TestCase):
         for user_id, status in ((self.other, 403), (None, 401)):
             self.sign_in(user_id)
             for action in ("edit", "delete"):
-                self.assertEqual(self.client.get(path + "/" + action).status_code, status)
+                self.assertEqual(self.client.get(path + "/" + action).status_code,
+                                 302 if user_id is None else status)
                 self.assertEqual(self.post(path + "/" + action, forged).status_code, status)
                 with app.app_context():
                     self.assertEqual(dict(flights.get_flight(flight_id)), original)
         self.assertEqual(self.post("/flights/new", self.values).status_code, 401)
-        self.assertEqual(self.client.get("/my-flights").status_code, 401)
+        self.assertEqual(self.client.get("/my-flights").status_code, 302)
         self.assertEqual(self.client.get(path).status_code, 200)
 
     def test_write_requests_require_csrf(self):
@@ -240,10 +367,11 @@ class FlightsTest(unittest.TestCase):
             other = flights.save(self.values, self.other)
         histories = {
             "/": [other, older, *reversed(ids)],
-            "/my-flights": [*reversed(ids), older],
+            "/travellers/Traveller": [*reversed(ids), older],
         }
         for route, expected in histories.items():
             seen = []
+            anchor = "" if route == "/" else "#history-heading"
             for page_number, expected_ids in ((1, expected[:20]), (2, expected[20:])):
                 with self.subTest(route=route, page=page_number):
                     response = self.client.get(f"{route}?page={page_number}")
@@ -253,14 +381,24 @@ class FlightsTest(unittest.TestCase):
                     self.assertEqual(entries, [f"/flights/{entry}" for entry in expected_ids])
                     seen.extend(entries)
                     if page_number == 1:
-                        self.assertIn(f"{route}?page=2", links)
-                        self.assertNotIn(f"{route}?page=1", links)
+                        self.assertIn(f"{route}?page=2{anchor}", links)
+                        self.assertNotIn(f"{route}?page=1{anchor}", links)
                     else:
-                        self.assertIn(f"{route}?page=1", links)
-                        self.assertNotIn(f"{route}?page=3", links)
+                        self.assertIn(f"{route}?page=1{anchor}", links)
+                        self.assertNotIn(f"{route}?page=3{anchor}", links)
             self.assertEqual(seen, [f"/flights/{entry}" for entry in expected])
         for page in ("0", "-1", "abc", "100000000000000000", "3"):
             self.assertEqual(self.client.get("/?page=" + page).status_code, 404)
+
+    def test_finder_prioritizes_an_exact_airport_code(self):
+        """Find codes absent from airport names and rank them above other text matches."""
+        for query, code in (("lHr", "LHR"), ("hel", "HEL")):
+            with self.subTest(query=query):
+                response = self.post("/flights/new", {"find": "departure_code", "q": query})
+                self.assertEqual(response.status_code, 200)
+                buttons = response.get_data(as_text=True).split('name="pick"')
+                self.assertGreater(len(buttons), 1)
+                self.assertTrue(buttons[1].startswith(f' value="{code}"'))
 
     def test_route_review_keeps_draft_without_writing(self):
         """Find, choose, continue, and change route never write or discard entered details."""
@@ -361,7 +499,7 @@ class FlightsTest(unittest.TestCase):
     def test_search_validation_preserves_filters(self):
         """Invalid input shows field errors; clearing the search restores the ordinary list."""
         path = self.create()
-        for route in ("/", "/my-flights"):
+        for route in ("/", "/travellers/Traveller"):
             for key, value in (("from", "H"), ("to", "12A"), ("flight_number", "AY 123"),
                                ("airline", "x" * 101)):
                 with self.subTest(route=route, key=key):
@@ -387,7 +525,7 @@ class FlightsTest(unittest.TestCase):
             flights.save(values | {"arrival_code": "LHR"}, self.owner)
         filters = {"from": "HEL", "to": "AMS", "airline": "&", "flight_number": "AY123"}
         for route, expected in (("/", [other, older, *reversed(ids)]),
-                                ("/my-flights", [*reversed(ids), older])):
+                                ("/travellers/Traveller", [*reversed(ids), older])):
             response = self.client.get(route, query_string=filters)
             for page_number, batch in ((1, expected[:20]), (2, expected[20:])):
                 with self.subTest(route=route, page=page_number):
@@ -407,13 +545,13 @@ class FlightsTest(unittest.TestCase):
                     if page_number == 1:
                         response = self.client.get(paging[0].geturl())
         guest = app.test_client()
-        self.assertEqual(guest.get("/my-flights", query_string=filters).status_code, 401)
+        self.assertEqual(guest.get("/my-flights", query_string=filters).status_code, 302)
 
     def test_finder_edits_only_the_draft_until_search(self):
         """Changing airports must not apply any draft fields, even the airline."""
         old = self.create(arrival_code="LHR", airline="Old airline")
         new = self.create(arrival_code="AMS", airline="A&B")
-        for route in ("/", "/my-flights"):
+        for route in ("/", "/travellers/Traveller"):
             initial = self.client.get(route, query_string={"to": "LHR", "airline": "Old"})
             inputs = Page(initial).values
             inputs.pop("csrf_token", None)  # Belongs to the separate logout form.
@@ -446,7 +584,7 @@ class FlightsTest(unittest.TestCase):
             self.assertIn(new, flight_paths(Page(submitted).links))
             self.assertNotIn(old, flight_paths(Page(submitted).links))
             self.assertEqual(self.client.get(route + "?find=other").status_code, 400)
-        self.assertEqual(app.test_client().get("/my-flights?find=from&q=London").status_code, 401)
+        self.assertEqual(app.test_client().get("/my-flights?find=from&q=London").status_code, 302)
 
     def test_finder_preserves_unfiltered_page_with_an_incomplete_draft(self):
         """Page two remains visible while picking an airport with another field unfinished."""
@@ -480,13 +618,13 @@ class FlightsTest(unittest.TestCase):
                         self.assertEqual(self.post(path, self.values).status_code, 404)
 
     def test_protected_flight_routes_require_login_before_lookup(self):
-        """Guests receive 401 even for missing or oversized flight IDs."""
+        """Guests must sign in even for missing or oversized flight IDs."""
         self.sign_in(None)
         for flight_id in (999, 9223372036854775808):
             for suffix in ("/edit", "/delete"):
                 with self.subTest(flight_id=flight_id, suffix=suffix):
                     path = f"/flights/{flight_id}{suffix}"
-                    self.assertEqual(self.client.get(path).status_code, 401)
+                    self.assertEqual(self.client.get(path).status_code, 302)
                     self.assertEqual(self.post(path, self.values).status_code, 401)
 
     def test_largest_sqlite_flight_id_is_accessible(self):

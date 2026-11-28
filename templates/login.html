@@ -8,7 +8,7 @@
   {% if error %}
   <p class="form-error" role="alert">{{ error }}</p>
   {% endif %}
-  <form class="account-form" action="{{ url_for('login') }}" method="post">
+  <form class="account-form" action="{{ url_for('login', next=next_url) }}" method="post">
     <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
     <div class="form-field">
       <label for="login-username">Username</label>
@@ -22,6 +22,6 @@
     </div>
     <button class="button" type="submit">Log in</button>
   </form>
-  <p>New to Flightbook? <a href="{{ url_for('register') }}">Create an account</a>.</p>
+  <p>New to Flightbook? <a href="{{ url_for('register', next=next_url) }}">Create an account</a>.</p>
 </section>
 {% endblock %}

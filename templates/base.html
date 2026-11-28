@@ -9,19 +9,28 @@
   </head>
   <body>
     <a class="skip-link" href="#main-content">Skip to content</a>
-    <header class="site-header page-width">
-      <a class="wordmark" href="{{ url_for('index') }}" aria-label="Flightbook home">Flightbook<span aria-hidden="true">.</span></a>
-      <nav class="account-nav" aria-label="Account">
+    <header class="page-width">
+      <div class="masthead">
+        <a class="wordmark" href="{{ url_for('index') }}" aria-label="Flightbook home">Flightbook<span aria-hidden="true">.</span></a>
+        <div class="header-actions">
+          {% if g.user %}
+            <a class="button" href="{{ url_for('new_flight', next=back_url|default(none)) }}">Add flight</a>
+            <form action="{{ url_for('logout') }}" method="post">
+              <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
+              <button class="link-button" type="submit">Log out</button>
+            </form>
+          {% else %}
+            <a href="{{ url_for('login', next=next_url|default(none)) }}">Log in</a>
+            <a class="button" href="{{ url_for('register', next=next_url|default(none)) }}">Create account</a>
+          {% endif %}
+        </div>
+      </div>
+      <nav class="main-nav" aria-label="Main navigation">
+        <a href="{{ url_for('index') }}"
+           {% if request.endpoint == 'index' %}aria-current="page"{% endif %}>Explore</a>
         {% if g.user %}
-        <a href="{{ url_for('my_flights') }}">My flights</a>
-        <a class="account-name" href="{{ url_for('traveller_profile', username=g.user.username) }}">{{ g.user.username }}</a>
-        <form action="{{ url_for('logout') }}" method="post">
-          <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
-          <button class="link-button" type="submit">Log out</button>
-        </form>
-        {% else %}
-        <a href="{{ url_for('login') }}">Log in</a>
-        <a href="{{ url_for('register') }}">Create account</a>
+          <a href="{{ url_for('traveller_profile', username=g.user.username) }}"
+             {% if profile and profile.id == g.user.id %}aria-current="page"{% endif %}>My profile</a>
         {% endif %}
       </nav>
     </header>

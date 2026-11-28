@@ -13,9 +13,10 @@ def list_comments(flight_id):
 def get_comment(comment_id):
     """Find a comment together with its author and flight owner."""
     rows = db.query("""SELECT c.id, c.flight_id, c.user_id, c.body, c.created_at,
-        u.username, f.user_id AS flight_owner_id
+        u.username, f.user_id AS flight_owner_id, owner.username AS owner
         FROM comments c JOIN users u ON u.id = c.user_id
-        JOIN flights f ON f.id = c.flight_id WHERE c.id = ?""", [comment_id])
+        JOIN flights f ON f.id = c.flight_id JOIN users owner ON owner.id = f.user_id
+        WHERE c.id = ?""", [comment_id])
     return rows[0] if rows else None
 
 

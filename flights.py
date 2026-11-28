@@ -21,12 +21,13 @@ def choices(kind):
 
 
 def find_airports(query):
-    """Find named places locally, with literal matching and bounded results."""
-    term = query.strip().casefold()
+    """Find airports by exact code or by literal city and name matches."""
     return db.query("""SELECT iata_code, name, municipality, iso_country FROM airports
-        WHERE instr(casefold(name), ?) OR instr(casefold(coalesce(municipality, '')), ?)
-        ORDER BY (casefold(coalesce(municipality, '')) = ?) DESC, name, iata_code
-        LIMIT ?""", [term, term, term, AIRPORT_RESULT_LIMIT + 1])
+        WHERE iata_code = upper(:query) OR instr(casefold(name), casefold(:query))
+            OR instr(casefold(coalesce(municipality, '')), casefold(:query))
+        ORDER BY (iata_code = upper(:query)) DESC,
+            (casefold(coalesce(municipality, '')) = casefold(:query)) DESC, name, iata_code
+        LIMIT :limit""", {"query": query.strip(), "limit": AIRPORT_RESULT_LIMIT + 1})
 
 
 def airport_names(codes):
