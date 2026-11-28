@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Delete comment · Flightbook{% endblock %}
+{% block content %}
+<section class="flight-editor">
+  <h1>Delete comment?</h1>
+  <p class="comment-meta">{{ comment.username }}</p>
+  <p class="comment-body review-text">{{ comment.body }}</p>
+  <p>This cannot be undone.</p>
+  <form method="post" class="form-actions">
+    <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
+    <button class="button" type="submit">Delete comment</button>
+    <a href="{{ url_for('flight_detail', flight_id=comment.flight_id, _anchor='comment-' ~ comment.id) }}">Cancel</a>
+  </form>
+</section>
+{% endblock %}

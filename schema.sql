@@ -54,3 +54,13 @@ CREATE TABLE IF NOT EXISTS flight_reviews (
     wifi_rating INTEGER CHECK (wifi_rating BETWEEN 1 AND 5),
     review TEXT CHECK (length(review) <= 5000)
 );
+
+CREATE TABLE IF NOT EXISTS comments (
+    id INTEGER PRIMARY KEY,
+    flight_id INTEGER NOT NULL REFERENCES flights ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users,
+    body TEXT NOT NULL CHECK (length(body) BETWEEN 1 AND 2000),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS comments_flight_created ON comments (flight_id, created_at, id);
