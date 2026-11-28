@@ -4,10 +4,8 @@
 <section class="flight-section traveller-profile" aria-labelledby="profile-heading">
   <div class="section-heading">
     <h1 id="profile-heading">{{ profile.username }}</h1>
-    {% if g.user and g.user.id == profile.id %}
-      <a class="button" href="{{ url_for('new_flight') }}">Add flight</a>
-    {% endif %}
   </div>
+  {% include "notice.html" %}
   <dl class="profile-stats" aria-label="Flight statistics">
     <div>
       <dt>Total flights</dt>
@@ -39,13 +37,15 @@
       {% endif %}
     </section>
     <section aria-labelledby="rating-heading">
-      <h2 id="rating-heading">Average overall rating</h2>
-      {% if statistics.ratings.rated_flights %}
-        <p class="profile-average">{{ '%.1f'|format(statistics.ratings.average_rating) }} / 5</p>
-        <p class="field-hint">From {{ statistics.ratings.rated_flights }} {{ 'rated flight' if statistics.ratings.rated_flights == 1 else 'rated flights' }}</p>
-      {% else %}
-        <p class="profile-average">Not rated</p>
-      {% endif %}
+      <h2 id="rating-heading">Average rating</h2>
+      <div>
+        {% if statistics.ratings.rated_flights %}
+          <p class="profile-average">{{ '%.1f'|format(statistics.ratings.average_rating) }} / 5</p>
+          <p class="field-hint">From {{ statistics.ratings.rated_flights }} {{ 'rated flight' if statistics.ratings.rated_flights == 1 else 'rated flights' }}</p>
+        {% else %}
+          <p class="profile-average">Not rated</p>
+        {% endif %}
+      </div>
     </section>
   </div>
   <section aria-labelledby="history-heading">

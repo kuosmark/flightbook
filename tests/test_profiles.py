@@ -51,6 +51,37 @@ class ProfilesTest(unittest.TestCase):
         for username in ("Missing", "x" * 100, "1234567890123456789012345678901234567890"):
             self.assertEqual(self.client.get("/travellers/" + username).status_code, 404)
 
+    def test_legacy_history_redirect_preserves_filters_and_page(self):
+        """Old personal links keep their query while resolving to the signed-in profile."""
+        self.assertEqual(self.client.get("/my-flights").status_code, 302)
+        with self.client.session_transaction() as session:
+            session.update(user_id=self.owner, csrf_token="token")
+        response = self.client.get("/my-flights?airline=A%26B&page=2")
+        self.assertEqual(response.status_code, 302)
+        target = urlparse(response.location)
+        self.assertEqual(target.path, self.path)
+        self.assertEqual(parse_qs(target.query), {"airline": ["A&B"], "page": ["2"]})
+        response = self.client.get("/my-flights", follow_redirects=True)
+        self.assertEqual(response.request.path, self.path)
+        self.assertIn(b"Flight history", response.data)
+
+    def test_shared_navigation_and_active_destination(self):
+        """Show one creation action, retain the username heading, and mark only own profile."""
+        with self.client.session_transaction() as session:
+            session.update(user_id=self.owner, csrf_token="token")
+        for path in ("/", self.path, "/travellers/OtherTraveller"):
+            response = self.client.get(path)
+            self.assertEqual(response.data.count(b">Add flight</a>"), 1)
+            self.assertIn(b">My profile</a>", response.data)
+            self.assertNotIn(b">My flights</a>", response.data)
+            self.assertEqual(response.data.count(b'aria-current="page"'),
+                             0 if path == "/travellers/OtherTraveller" else 1)
+        self.assertIn(b">Explore flights</h1>", self.client.get("/").data)
+        self.assertIn(b'id="profile-heading">Traveller</h1>', self.client.get(self.path).data)
+        guest = app.test_client().get("/")
+        self.assertNotIn(b">Add flight</a>", guest.data)
+        self.assertIn(b">Explore</a>", guest.data)
+
     def test_statistics_count_flights_airports_and_rated_sample(self):
         """Count each airport once per flight and omit unrated flights from the mean."""
         year = date.today().year
@@ -129,6 +160,7 @@ class ProfilesTest(unittest.TestCase):
         links = Page(response).links
         next_page = next(link for link in links if "page=2" in link)
         self.assertTrue(next_page.startswith(self.path + "?"))
+        self.assertEqual(urlparse(next_page).fragment, "history-heading")
         response = self.client.get(next_page)
         links = Page(response).links
         detail = next(link for link in links if link.startswith(f"/flights/{ids[0]}?"))
@@ -138,10 +170,13 @@ class ProfilesTest(unittest.TestCase):
                     if link.startswith(self.path + "?"))
         self.assertEqual(parse_qs(urlparse(back).query), {"page": ["2"], "airline": ["Finnair"]})
         self.assertEqual(self.client.get(back).status_code, 200)
-        no_matches = self.client.get(self.path + "?airline=Missing")
+        submitted = self.client.get(self.path, query_string={"applied_page": 2,
+                                                             "airline": "Missing"})
+        self.assertEqual(urlparse(submitted.location).fragment, "history-heading")
+        no_matches = self.client.get(submitted.location)
         self.assertIn(b"No flights match these filters", no_matches.data)
         self.assertIn(b"Filter flights", no_matches.data)
-        self.assertIn(self.path, Page(no_matches).links)
+        self.assertIn(self.path + "#history-heading", Page(no_matches).links)
         self.assertEqual(self.client.get(self.path + "?from=INVALID").status_code, 400)
         self.assertEqual(self.client.get(self.path + "?page=999").status_code, 404)
 
@@ -174,7 +209,7 @@ class ProfilesTest(unittest.TestCase):
             session.update(user_id=self.other, csrf_token="token")
         response = self.client.get(self.path)
         self.assertEqual(response.status_code, 200)
-        self.assertNotIn(b"Add flight", response.data)
+        self.assertEqual(response.data.count(b">Add flight</a>"), 1)
         self.assertIn("/travellers/OtherTraveller", Page(response).links)
         for action in ("edit", "delete"):
             response = self.client.post(f"/flights/{flight_id}/{action}", data={

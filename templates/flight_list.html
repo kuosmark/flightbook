@@ -23,7 +23,7 @@
           {% endif %}
         </p>
         {% if flight.overall_rating %}<p>{{ stars(flight.overall_rating) }}</p>{% endif %}
-        {% if not mine and not profile %}
+        {% if not profile %}
           <p class="field-hint">by <a href="{{ url_for('traveller_profile', username=flight.username) }}">{{ flight.username }}</a></p>
         {% endif %}
       </li>

@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+
+{% if expired %}
+  {% set heading = "Form expired" %}
+{% elif status == 400 %}
+  {% set heading = "Invalid request" %}
+{% elif status == 401 %}
+  {% set heading = "Log in to continue" %}
+{% elif status == 403 %}
+  {% set heading = "Access denied" %}
+{% elif status == 413 %}
+  {% set heading = "Form too large" %}
+{% else %}
+  {% set heading = "Page not found" %}
+{% endif %}
+
+{% block title %}{{ heading }} · Flightbook{% endblock %}
+
+{% block content %}
+<section class="account">
+  <h1>{{ heading }}</h1>
+  {% if expired %}
+    <p>Open a fresh page and submit the form again.</p>
+  {% elif status == 413 %}
+    <p>Open the form again and shorten your entries before submitting.</p>
+  {% elif status == 400 %}
+    <p>Flightbook could not read this request. Return to Explore to start again.</p>
+  {% elif status == 401 %}
+    <p>Sign in to reopen this page and try again.</p>
+  {% elif status == 403 %}
+    <p>Your account does not have permission to make this change.</p>
+  {% else %}
+    <p>This page may have moved or been removed.</p>
+  {% endif %}
+  {% if login_url %}
+    <a class="button" href="{{ login_url }}">Log in</a>
+  {% elif form_url and form_url != url_for('index') %}
+    <a class="button" href="{{ form_url }}">Reopen form</a>
+  {% else %}
+    <a class="button" href="{{ url_for('index') }}">Explore flights</a>
+  {% endif %}
+</section>
+{% endblock %}

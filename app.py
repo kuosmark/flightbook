@@ -7,7 +7,7 @@ import secrets
 import sqlite3
 
 import click
-from flask import Flask, abort, g, redirect, render_template, request, session, url_for
+from flask import Flask, abort, flash, g, redirect, render_template, request, session, url_for
 
 import db
 import comments
@@ -18,6 +18,7 @@ import reviews
 
 # SQLite stores integers as signed 64-bit values.
 SQLITE_MAX_INTEGER = 2**63 - 1
+MAX_LIST_PAGE = 1_000_000
 
 app = Flask(__name__)
 app.config.update(
@@ -57,9 +58,47 @@ def load_session():
         if not expected or not secrets.compare_digest(
             expected.encode("utf-8"), supplied.encode("utf-8")
         ):
-            abort(403, description="Form expired. Go back, refresh the form, and try again.")
+            return render_template("error.html", status=403, expired=True,
+                                   form_url=reopen_form_url()), 403
     if "csrf_token" not in session:
         session["csrf_token"] = secrets.token_hex(32)
+    return None
+
+
+def safe_return_url():
+    """Accept Flightbook's simple local paths with optional query and fragment."""
+    target = request.args.get("next", "")
+    if re.fullmatch(r"/(?:[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*)?(?:[?#][^\x00-\x1f\x7f]*)?", target):
+        return target
+    return None
+
+
+def reopen_form_url():
+    """Reopen the GET page for a rejected submission without repeating the action."""
+    if request.endpoint == "add_comment":
+        path = url_for("flight_detail", flight_id=request.view_args["flight_id"])
+        query = request.query_string.decode("ascii", errors="replace")
+        return path + ("?" + query if query else "") + "#comments"
+    if request.url_rule and "GET" in request.url_rule.methods:
+        return request.full_path if request.query_string else request.path
+    return url_for("index")
+
+
+@app.errorhandler(400)
+@app.errorhandler(401)
+@app.errorhandler(403)
+@app.errorhandler(404)
+@app.errorhandler(413)
+def error_page(error):
+    """Send guests to sign in for protected pages and render recovery for rejected requests."""
+    if error.code == 401:
+        login_url = url_for("login", next=reopen_form_url())
+        if request.method in ("GET", "HEAD"):
+            return redirect(login_url)
+        return render_template("error.html", status=401, login_url=login_url), 401
+    if error.code == 413:
+        return render_template("error.html", status=413, form_url=reopen_form_url()), 413
+    return render_template("error.html", status=error.code), error.code
 
 
 def start_session(user_id):
@@ -90,8 +129,9 @@ def index():
 @app.route("/register", methods=["GET", "POST"])
 def register():
     """Create an account and sign in immediately."""
+    next_url = safe_return_url()
     if g.user is not None:
-        return redirect(url_for("index"))
+        return redirect(next_url or url_for("index"))
     username = ""
     error = None
     if request.method == "POST":
@@ -106,15 +146,17 @@ def register():
                 error = "That username is already taken."
             else:
                 start_session(user_id)
-                return redirect(url_for("index"))
-    return render_template("register.html", username=username, error=error), 400 if error else 200
+                return redirect(next_url or url_for("index"))
+    return render_template("register.html", username=username, error=error, next_url=next_url), (
+        400 if error else 200)
 
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
     """Authenticate without requiring the username's original capitalization."""
+    next_url = safe_return_url()
     if g.user is not None:
-        return redirect(url_for("index"))
+        return redirect(next_url or url_for("index"))
     username = ""
     error = None
     if request.method == "POST":
@@ -125,9 +167,10 @@ def login():
             user_id = users.authenticate(username, password)
         if user_id is not None:
             start_session(user_id)
-            return redirect(url_for("index"))
+            return redirect(next_url or url_for("index"))
         error = "Incorrect username or password."
-    return render_template("login.html", username=username, error=error), 400 if error else 200
+    return render_template("login.html", username=username, error=error, next_url=next_url), (
+        400 if error else 200)
 
 
 @app.post("/logout")
@@ -171,7 +214,7 @@ def return_to_search(previous, draft, picked):
     filters, _ = flights.search_filters(previous)
     if previous.get("page", "1") != "1":
         filters["page"] = previous["page"]
-    target = flight_list_url(**(filters or {"filter": "1"}))
+    target = flight_list_url(_anchor=None, **(filters or {"filter": "1"}))
     field = request.args["find"]
     # A normal draft is at most 113 characters; do not put oversized input in a cookie.
     if sum(map(len, draft.values())) > 256:
@@ -197,7 +240,9 @@ def applied_filter_labels(filters):
 
 @app.template_global()
 def flight_list_url(**params):
-    """Keep route parameters when linking within a public or personal flight list."""
+    """Keep profile list navigation at the history below the traveller's statistics."""
+    if request.endpoint == "traveller_profile":
+        params.setdefault("_anchor", "history-heading")
     return url_for(request.endpoint, **(request.view_args or {}), **params)
 
 
@@ -215,8 +260,9 @@ def find_filter_airport(draft):
     return return_to_search(previous, draft, picked)
 
 
-def flight_listing(user_id=None, profile=None):
-    """Render a public feed, personal diary, or traveller's flight history."""
+def flight_listing(profile=None):
+    """Render Explore or a traveller's flight history."""
+    user_id = profile["id"] if profile is not None else None
     draft, errors = flights.search_filters(request.args)
     filters = draft
     focus = None
@@ -235,7 +281,7 @@ def flight_listing(user_id=None, profile=None):
         page = int(page_value)
     except ValueError:
         abort(404)
-    if not 1 <= page <= 1000000:
+    if not 1 <= page <= MAX_LIST_PAGE:
         abort(404)
     filters_open = bool(filters or draft or focus or request.args.get("filter") == "1")
     entries, total = ([], 0) if errors else flights.list_flights(page, filters, user_id)
@@ -252,21 +298,18 @@ def flight_listing(user_id=None, profile=None):
     return render_template("profile.html" if profile is not None else "index.html",
                            entries=entries, page=page, profile=profile, statistics=statistics,
                            pagination=flight_pagination(page, total),
-                           return_params=list_return_params(page, filters, user_id, profile),
-                           mine=user_id is not None and profile is None,
+                           return_params=list_return_params(page, filters, profile),
                            filters=filters, draft=draft, errors=errors,
                            filters_open=filters_open, picked=picked, focus=focus,
                            applied_filters=applied_filter_labels(filters) if not errors else []), (
                                400 if errors else 200)
 
 
-def list_return_params(page, filters, user_id, profile=None):
+def list_return_params(page, filters, profile):
     """Carry the list scope, page and filters when a traveller opens an entry."""
     params = {}
     if profile is not None:
         params["traveller"] = profile["username"]
-    elif user_id is not None:
-        params["scope"] = "mine"
     if page > 1:
         params["page"] = page
     return params | filters
@@ -308,9 +351,12 @@ def find_flight(flight_id, owner=False):
 
 @app.get("/my-flights")
 def my_flights():
-    """Show the signed-in traveller's history."""
+    """Keep old personal-history bookmarks pointing to the traveller's profile."""
     require_login()
-    return flight_listing(g.user["id"])
+    target = url_for("traveller_profile", username=g.user["username"])
+    if request.query_string:
+        target += "?" + request.query_string.decode("utf-8", errors="replace")
+    return redirect(target)
 
 
 @app.get("/travellers/<username>")
@@ -321,7 +367,7 @@ def traveller_profile(username):
     profile = users.find_by_username(username)
     if profile is None:
         abort(404)
-    return flight_listing(profile["id"], profile)
+    return flight_listing(profile)
 
 
 @app.get("/flights/<int:flight_id>")
@@ -330,21 +376,57 @@ def flight_detail(flight_id):
     return render_flight_detail(find_flight(flight_id))
 
 
+def flight_return_params(owner):
+    """Carry only valid list parameters belonging to this flight's public or personal history."""
+    params = {}
+    if request.args.get("traveller", "").casefold() == owner.casefold() or (
+            request.args.get("scope") == "mine" and g.user and g.user["username"] == owner):
+        params["traveller"] = owner
+    page = request.args.get("page", 1, type=int)
+    if 1 < page <= MAX_LIST_PAGE:
+        params["page"] = page
+    if request.args.get("back") == "list":
+        params["back"] = "list"
+    filters, errors = flights.search_filters(request.args)
+    return params | {key: value for key, value in filters.items() if key not in errors}
+
+
+def saved_flight_url(flight_id, return_params):
+    """Keep the originating list reachable when a changed flight moves off its page."""
+    if return_params:
+        filters, _ = flights.search_filters(return_params)
+        owner_id = g.user["id"] if "traveller" in return_params else None
+        page = return_params.get("page", 1)
+        entries, _ = flights.list_flights(page, filters, owner_id)
+        if not entries and page > 1:
+            total = flights.count_flights(filters, owner_id)
+            last = (total + flights.PAGE_SIZE - 1) // flights.PAGE_SIZE
+            if last > 1:
+                return_params["page"] = last
+            else:
+                return_params.pop("page")
+        return_params.pop("back", None)
+        if not any(entry["id"] == flight_id for entry in entries):
+            return_params["back"] = "list"
+    return url_for("flight_detail", flight_id=flight_id, **return_params)
+
+
 def render_flight_detail(entry, comment_body="", comment_error=None):
     """Keep the flight and its discussion visible after invalid comment submissions."""
     flight_id = entry["id"]
-    mine = request.args.get("scope") == "mine"
-    filters, _ = flights.search_filters(request.args)
-    page = request.args.get("page", 1, type=int)
-    params = filters | {"page": page if page > 1 else None, "_anchor": f"flight-{flight_id}"}
-    if request.args.get("traveller", "").casefold() == entry["username"].casefold():
-        back_url = url_for("traveller_profile", username=entry["username"], **params)
-        back_label = entry["username"] + "’s flight history"
+    return_params = flight_return_params(entry["username"])
+    list_params = return_params | {"_anchor": f"flight-{flight_id}"}
+    traveller = list_params.pop("traveller", None)
+    if list_params.pop("back", None):
+        list_params["_anchor"] = "history-heading" if traveller else None
+    if traveller:
+        back_url = url_for("traveller_profile", username=traveller, **list_params)
+        back_label = traveller + "’s flight history"
     else:
-        back_url = url_for("my_flights" if mine else "index", **params)
-        back_label = "My flights" if mine else "Public flights"
+        back_url = url_for("index", **list_params)
+        back_label = "Explore flights"
     return render_template("flight.html", flight=entry, rating_fields=reviews.RATING_FIELDS,
-                           back_label=back_label, back_url=back_url,
+                           back_label=back_label, back_url=back_url, return_params=return_params,
                            comments=comments.list_comments(flight_id),
                            comment_body=comment_body, comment_error=comment_error)
 
@@ -360,8 +442,8 @@ def add_comment(flight_id):
     if error:
         return render_flight_detail(entry, submitted, error), 400
     comment_id = comments.create(flight_id, g.user["id"], body)
-    return redirect(url_for("flight_detail", flight_id=flight_id,
-                            _anchor=f"comment-{comment_id}"))
+    return redirect(url_for("flight_detail", flight_id=flight_id, _anchor=f"comment-{comment_id}",
+                            **flight_return_params(entry["username"])))
 
 
 def find_comment(comment_id, deleting=False):
@@ -382,6 +464,8 @@ def find_comment(comment_id, deleting=False):
 def edit_comment(comment_id):
     """Let the author edit a comment without changing its original timestamp."""
     comment = find_comment(comment_id)
+    detail_url = url_for("flight_detail", flight_id=comment["flight_id"],
+                         _anchor=f"comment-{comment_id}", **flight_return_params(comment["owner"]))
     body = comment["body"]
     error = None
     if request.method == "POST":
@@ -390,9 +474,8 @@ def edit_comment(comment_id):
         error = comments.body_error(normalized)
         if error is None:
             comments.update(comment_id, g.user["id"], normalized)
-            return redirect(url_for("flight_detail", flight_id=comment["flight_id"],
-                                    _anchor=f"comment-{comment_id}"))
-    return render_template("comment_edit.html", comment=comment, body=body, error=error), (
+            return redirect(detail_url)
+    return render_template("comment_edit.html", detail_url=detail_url, body=body, error=error), (
         400 if error else 200)
 
 
@@ -400,16 +483,21 @@ def edit_comment(comment_id):
 def delete_comment(comment_id):
     """Confirm deletion by the comment author or flight owner."""
     comment = find_comment(comment_id, deleting=True)
+    return_params = flight_return_params(comment["owner"])
     if request.method == "POST":
         comments.delete(comment_id, g.user["id"])
+        flash("Comment deleted.")
         return redirect(url_for("flight_detail", flight_id=comment["flight_id"],
-                                _anchor="comments"))
-    return render_template("comment_delete.html", comment=comment)
+                                _anchor="comments", **return_params))
+    detail_url = url_for("flight_detail", flight_id=comment["flight_id"],
+                         _anchor=f"comment-{comment_id}", **return_params)
+    return render_template("comment_delete.html", comment=comment, detail_url=detail_url)
 
 
 def flight_form(entry=None):
     """Share creation and editing validation and rendering."""
     require_login()
+    return_params = flight_return_params(entry["username"]) if entry else {}
     values = {field: str(entry[field] or "") if entry else "" for field in flights.FIELDS}
     if request.method == "POST":
         values = flights.form_values(request.form)
@@ -435,13 +523,18 @@ def flight_form(entry=None):
         errors = flights.detail_errors(values, cabins, purposes) | reviews.errors(values)
         if not errors:
             flight_id = flights.save(values, g.user["id"], entry["id"] if entry else None)
-            return redirect(url_for("flight_detail", flight_id=flight_id))
+            return redirect(saved_flight_url(flight_id, return_params))
     hidden_keys = flights.ROUTE_FIELDS if details else flights.DETAIL_FIELDS
     hidden_fields = {key: values[key] for key in hidden_keys}
+    cancel_url = (url_for("flight_detail", flight_id=entry["id"], **return_params) if entry
+                  else url_for("traveller_profile", username=g.user["username"]))
     return render_template("flight_form.html", hidden_fields=hidden_fields, values=values,
-                           errors=errors, names=names,
+                           errors=errors, names=names, cancel_url=cancel_url,
                            details=details, editing=entry is not None, cabins=cabins,
                            purposes=purposes, rating_fields=reviews.RATING_FIELDS,
+                           detail_fields=flights.DETAIL_FIELDS,
+                           show_rating_details=any(values[key] or key in errors
+                                                   for key in reviews.RATING_FIELDS[1:]),
                            today=date.today().isoformat(), picked=picked), (
                                400 if errors else 200)
 
@@ -464,5 +557,7 @@ def delete_flight(flight_id):
     entry = find_flight(flight_id, owner=True)
     if request.method == "POST":
         flights.delete(flight_id, g.user["id"])
-        return redirect(url_for("my_flights"))
-    return render_template("delete_flight.html", flight=entry)
+        flash("Flight deleted.")
+        return redirect(url_for("traveller_profile", username=g.user["username"]))
+    return render_template("delete_flight.html", flight=entry,
+                           return_params=flight_return_params(entry["username"]))

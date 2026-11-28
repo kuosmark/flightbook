@@ -1,4 +1,23 @@
+{% from "rating.html" import rating_label %}
+{% set labels = {
+    'airline': 'Airline', 'flight_number': 'Flight number', 'aircraft': 'Aircraft type',
+    'seat': 'Seat', 'cabin_id': 'Cabin class', 'purpose_id': 'Journey purpose',
+    'review': 'Your review'
+} %}
 <button type="submit" name="action" value="save" hidden>Save flight</button>
+{% if errors %}
+  <div class="form-error" role="alert">
+    <h2 tabindex="-1" autofocus>Check your flight details</h2>
+    <ul>
+      {% for key in detail_fields if key in errors %}
+        <li>
+          <a href="#{{ key }}">{{ labels[key] if key in labels else rating_label(key) }}</a>
+          – {{ errors[key] }}
+        </li>
+      {% endfor %}
+    </ul>
+  </div>
+{% endif %}
 <div class="route-summary">
   {% for key, label in [('departure_code', 'From'), ('arrival_code', 'To')] %}
     <p><strong>{{ label }}:</strong> {{ names[values[key]] }} ({{ values[key] }})</p>
@@ -8,12 +27,9 @@
 </div>
 <h2>Optional details</h2>
 <div class="form-grid">
-  {% for key, label, limit in [
-      ('airline', 'Airline', 100), ('flight_number', 'Flight number', 7),
-      ('aircraft', 'Aircraft type', 100), ('seat', 'Seat', 4)
-  ] %}
+  {% for key, limit in [('airline', 100), ('flight_number', 7), ('aircraft', 100), ('seat', 4)] %}
     <div class="form-field">
-      <label for="{{ key }}">{{ label }}</label>
+      <label for="{{ key }}">{{ labels[key] }}</label>
       <input id="{{ key }}" name="{{ key }}" value="{{ values[key] }}" maxlength="{{ limit }}"
              {% if key == 'flight_number' and key not in errors %}
                aria-describedby="number-hint"
@@ -27,8 +43,8 @@
   {% endfor %}
 </div>
 <div class="form-field">
-  <label for="cabin">Cabin class</label>
-  <select id="cabin" name="cabin_id"{{ invalid('cabin_id') }}>
+  <label for="cabin_id">{{ labels.cabin_id }}</label>
+  <select id="cabin_id" name="cabin_id"{{ invalid('cabin_id') }}>
     <option value="">Not specified</option>
     {% for cabin in cabins %}
       <option value="{{ cabin.id }}"
@@ -38,9 +54,9 @@
   {{ feedback('cabin_id') }}
 </div>
 <fieldset class="purpose-options"{{ invalid('purpose_id') }}>
-  <legend>Journey purpose</legend>
+  <legend>{{ labels.purpose_id }}</legend>
   <label>
-    <input type="radio" name="purpose_id" value=""
+    <input type="radio" id="purpose_id" name="purpose_id" value=""
            {% if not values.purpose_id %}checked{% endif %}>
     Not specified
   </label>
@@ -58,6 +74,6 @@
   <p>Flight entries are public.</p>
   <div class="form-actions">
     <button type="submit" class="button" name="action" value="save">Save flight</button>
-    <a href="{{ url_for('my_flights') }}">Cancel</a>
+    <a href="{{ cancel_url }}">Cancel</a>
   </div>
 </div>

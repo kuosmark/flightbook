@@ -9,7 +9,7 @@
   <form method="post" class="form-actions">
     <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
     <button class="button" type="submit">Delete comment</button>
-    <a href="{{ url_for('flight_detail', flight_id=comment.flight_id, _anchor='comment-' ~ comment.id) }}">Cancel</a>
+    <a href="{{ detail_url }}">Cancel</a>
   </form>
 </section>
 {% endblock %}

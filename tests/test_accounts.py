@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 import time
 import unittest
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 
 from werkzeug.security import check_password_hash
 
@@ -17,7 +18,7 @@ import db
 import users
 
 
-class AccountsTest(unittest.TestCase):
+class AccountCase(unittest.TestCase):
     """Exercise real routes, sessions, queries, and password hashes."""
 
     password = "a long test passphrase"
@@ -52,6 +53,10 @@ class AccountsTest(unittest.TestCase):
             "password": password,
             "confirmation": confirmation,
         })
+
+
+class AccountsTest(AccountCase):
+    """Exercise credentials, account creation and session lifetime."""
 
     def test_registration_hashes_password_and_signs_in(self):
         """Store the chosen spelling and a verifiable hash, never plaintext."""
@@ -238,3 +243,53 @@ class AccountsTest(unittest.TestCase):
         with patch.dict(app.config, SECRET_KEY=None):
             with self.assertRaisesRegex(RuntimeError, "Run init-db"):
                 self.client.get("/login")
+
+
+class AccountRecoveryTest(AccountCase):
+    """Account return destinations and branded error recovery."""
+
+    def test_protected_page_returns_after_registration(self):
+        """Follow a personal diary bookmark through login and registration."""
+        target = "/my-flights?airline=A%26B&page=2"
+        response = self.client.get(target)
+        self.assertEqual(response.status_code, 302)
+        login_url = urlsplit(response.location)
+        self.assertEqual(login_url.path, "/login")
+        self.assertEqual(parse_qs(login_url.query), {"next": [target]})
+        login_page = Page(self.client.get(response.location))
+        register_url = next(link for link in login_page.links if link.startswith("/register?"))
+        form = Page(self.client.get(register_url))
+        action = next(iter(form.csrf_tokens))
+        response = self.client.post(action, data=form.values | {
+            "username": "Markus", "password": self.password, "confirmation": self.password})
+        self.assertEqual(response.location, target)
+
+    def test_external_return_uses_homepage(self):
+        """Account forms only redirect within Flightbook."""
+        self.register()
+        for target in ("https://example.org", "//example.org", "/\\example.org", "/%2fexample.org"):
+            with self.subTest(target=target):
+                response = self.client.get("/login", query_string={"next": target})
+                self.assertEqual(response.location, "/")
+
+    def test_branded_missing_page_and_expired_form_recovery(self):
+        """A missing page links home and a stale registration can be reopened safely."""
+        missing = self.client.get("/missing")
+        self.assertEqual(missing.status_code, 404)
+        self.assertIn(b"Flightbook", missing.data)
+        self.assertIn("/", Page(missing).links)
+        expired = self.client.post("/register", data={"username": "Traveller"})
+        self.assertEqual(expired.status_code, 403)
+        self.assertIn(b"Form expired", expired.data)
+        self.assertIn("/register", Page(expired).links)
+
+    def test_malformed_request_and_large_form_recovery(self):
+        """Invalid search requests link home, and oversized forms can be reopened."""
+        malformed = self.client.get("/?find=invalid")
+        self.assertEqual(malformed.status_code, 400)
+        self.assertIn(b"Flightbook", malformed.data)
+        self.assertIn("/", Page(malformed).links)
+        oversized = self.client.post("/register", data={"username": "x" * (128 * 1024)})
+        self.assertEqual(oversized.status_code, 413)
+        self.assertIn(b"Form too large", oversized.data)
+        self.assertIn("/register", Page(oversized).links)

@@ -29,13 +29,13 @@
         </label>
       {% endfor %}
       <label class="rating-clear">
-        <input type="radio" name="{{ field }}" value=""
+        <input type="radio" id="{{ field }}" name="{{ field }}" value=""
                {% if not values[field] %}checked{% endif %}>
         Not rated
       </label>
     </div>
     {% if field in errors %}
-      <p class="form-error" id="error-{{ field }}" role="alert">{{ errors[field] }}</p>
+      <p class="form-error" id="error-{{ field }}">{{ errors[field] }}</p>
     {% endif %}
   </fieldset>
 {% endmacro %}

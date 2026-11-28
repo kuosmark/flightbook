@@ -55,13 +55,41 @@ class ReviewsTest(unittest.TestCase):
             if key.endswith("_rating"):
                 self.assertEqual(Page(edit).values[key], value)
         self.assertIn(self.values["review"], edit.get_data(as_text=True))
-        for listing in ("/", "/my-flights"):
+        for listing in ("/", "/travellers/Reviewer"):
             self.assertIn(b"4 out of 5 stars", self.client.get(listing).data)
         cleared = {key: "" for key in self.values if key.endswith("_rating") or key == "review"}
         self.assertEqual(self.post(path + "/edit", **cleared).status_code, 302)
         with app.app_context():
             self.assertEqual(db.query("SELECT flight_id FROM flight_reviews"), [])
             self.assertIsNotNone(flights.get_flight(int(path.rsplit("/", 1)[1])))
+
+    def test_optional_rating_group_opens_for_existing_or_submitted_scores(self):
+        """Keep the main review visible and expand individual aspects when relevant."""
+        cleared = {key: "" for key in self.values if key.endswith("_rating")}
+        blank = self.post(action="continue", **cleared).get_data(as_text=True)
+        before, group = blank.split('<details class="rating-categories"', 1)
+        opening, contents = group.split(">", 1)
+        self.assertNotIn("open", opening)
+        self.assertIn('name="overall_rating"', before)
+        self.assertIn('name="review"', contents.split("</details>", 1)[1])
+        saved = self.post()
+        for response in (self.client.get(saved.location + "/edit"), self.post(action="continue"),
+                         self.post(**(cleared | {"seat_rating": "6"}))):
+            self.assertRegex(response.get_data(as_text=True), r'<details[^>]*\bopen\b')
+
+    def test_details_error_summary_links_to_controls_in_form_order(self):
+        """Every invalid field has a labelled link to a focusable control."""
+        invalid = {"flight_number": "?", "aircraft": "x" * 101, "cabin_id": "999",
+                   "purpose_id": "999", "seat_rating": "6", "review": "x" * 5001}
+        response = self.post(**invalid)
+        self.assertEqual(response.status_code, 400)
+        page = response.get_data(as_text=True)
+        links = [link for link in Page(response).links if link.removeprefix("#") in invalid]
+        self.assertEqual(links, ["#" + key for key in invalid])
+        for field, label in zip(invalid, ("Flight number", "Aircraft type", "Cabin class",
+                                          "Journey purpose", "Seat comfort", "Your review")):
+            self.assertRegex(page, f'href="#{field}">\\s*{label}')
+            self.assertRegex(page, f'<(?:input|select|textarea)\\b[^>]*id="{field}"')
 
     def test_invalid_ratings_and_review_length(self):
         """Reject forged scores and oversized text without creating a flight."""
