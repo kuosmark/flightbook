@@ -7,7 +7,16 @@
   <p><a href="{{ back_url }}">← Back to {{ back_label }}</a></p>
   <h1>{{ flight.departure_code }} → {{ flight.arrival_code }}</h1>
   <p>{{ flight.departure_name or flight.departure_code }} → {{ flight.arrival_name or flight.arrival_code }}</p>
-  <p>Traveller: <a href="{{ url_for('traveller_profile', username=flight.username) }}">{{ flight.username }}</a></p>
+  <p class="byline">
+    <a href="{{ url_for('traveller_profile', username=flight.username) }}"
+       aria-label="{{ flight.username }}, traveller profile">
+      <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" focusable="false">
+        <circle cx="8" cy="4.6" r="2.55"/>
+        <path d="M2.5 13.2c.25-3 2.35-4.7 5.5-4.7s5.25 1.7 5.5 4.7c.03.4-.22.65-.6.65H3.1c-.38 0-.63-.25-.6-.65Z"/>
+      </svg>
+      <span class="username">{{ flight.username }}</span>
+    </a>
+  </p>
   <dl class="flight-details">
     <dt>Departure date</dt><dd><time datetime="{{ flight.departure_date }}">{{ flight.departure_date|flight_date }}</time></dd>
     {% for field, label in [('airline', 'Airline'), ('flight_number', 'Flight number'), ('aircraft', 'Aircraft type'), ('seat', 'Seat'), ('cabin_name', 'Cabin class'), ('purpose_name', 'Journey purpose')] %}
