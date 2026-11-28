@@ -13,9 +13,11 @@
           {% if g.user and (g.user.id == comment.user_id or g.user.id == flight.user_id) %}
             <div class="form-actions">
               {% if g.user.id == comment.user_id %}
-                <a href="{{ url_for('edit_comment', comment_id=comment.id, **return_params) }}">Edit comment</a>
+                <a href="{{ url_for('edit_comment', comment_id=comment.id, **return_params) }}"
+                   aria-label="Edit comment by {{ comment.username }}">Edit</a>
               {% endif %}
-              <a href="{{ url_for('delete_comment', comment_id=comment.id, **return_params) }}">Delete comment</a>
+              <a href="{{ url_for('delete_comment', comment_id=comment.id, **return_params) }}"
+                 aria-label="Delete comment by {{ comment.username }}">Delete</a>
             </div>
           {% endif %}
         </li>
@@ -31,7 +33,7 @@
       {% with body=comment_body, error=comment_error %}
         {% include "comment_fields.html" %}
       {% endwith %}
-      <button class="button" type="submit">Post comment</button>
+      <button class="button" type="submit" aria-label="Post comment">Post</button>
     </form>
   {% else %}
     <p><a href="{{ url_for('login', next=next_url) }}">Log in to comment</a></p>
