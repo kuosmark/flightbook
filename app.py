@@ -298,6 +298,7 @@ def flight_listing(profile=None):
     return render_template("profile.html" if profile is not None else "index.html",
                            entries=entries, page=page, profile=profile, statistics=statistics,
                            pagination=flight_pagination(page, total),
+                           back_url=flight_list_url(page=page if page > 1 else None, **filters),
                            return_params=list_return_params(page, filters, profile),
                            filters=filters, draft=draft, errors=errors,
                            filters_open=filters_open, picked=picked, focus=focus,
@@ -307,9 +308,7 @@ def flight_listing(profile=None):
 
 def list_return_params(page, filters, profile):
     """Carry the list scope, page and filters when a traveller opens an entry."""
-    params = {}
-    if profile is not None:
-        params["traveller"] = profile["username"]
+    params = {"traveller": profile["username"]} if profile is not None else {"scope": "explore"}
     if page > 1:
         params["page"] = page
     return params | filters
@@ -382,6 +381,8 @@ def flight_return_params(owner):
     if request.args.get("traveller", "").casefold() == owner.casefold() or (
             request.args.get("scope") == "mine" and g.user and g.user["username"] == owner):
         params["traveller"] = owner
+    elif request.args.get("scope") == "explore":
+        params["scope"] = "explore"
     page = request.args.get("page", 1, type=int)
     if 1 < page <= MAX_LIST_PAGE:
         params["page"] = page
@@ -389,6 +390,29 @@ def flight_return_params(owner):
         params["back"] = "list"
     filters, errors = flights.search_filters(request.args)
     return params | {key: value for key, value in filters.items() if key not in errors}
+
+
+def clamp_return_page(params, filters, owner_id):
+    """Keep a paginated return within the remaining matches after a flight changes."""
+    total = flights.count_flights(filters, owner_id)
+    last = (total + flights.PAGE_SIZE - 1) // flights.PAGE_SIZE
+    if last <= 1:
+        params.pop("page", None)
+    else:
+        params["page"] = min(params["page"], last)
+
+
+def origin_list_url(params, flight_id=None):
+    """Build a return to Explore or a profile, optionally pointing to a surviving row."""
+    args = params.copy()
+    traveller = args.pop("traveller", None)
+    args.pop("scope", None)
+    list_only = args.pop("back", None)
+    anchor = f"flight-{flight_id}" if flight_id and not list_only else None
+    if traveller:
+        return url_for("traveller_profile", username=traveller,
+                       _anchor=anchor or "history-heading", **args)
+    return url_for("index", _anchor=anchor, **args)
 
 
 def saved_flight_url(flight_id, return_params):
@@ -399,12 +423,7 @@ def saved_flight_url(flight_id, return_params):
         page = return_params.get("page", 1)
         entries, _ = flights.list_flights(page, filters, owner_id)
         if not entries and page > 1:
-            total = flights.count_flights(filters, owner_id)
-            last = (total + flights.PAGE_SIZE - 1) // flights.PAGE_SIZE
-            if last > 1:
-                return_params["page"] = last
-            else:
-                return_params.pop("page")
+            clamp_return_page(return_params, filters, owner_id)
         return_params.pop("back", None)
         if not any(entry["id"] == flight_id for entry in entries):
             return_params["back"] = "list"
@@ -415,18 +434,11 @@ def render_flight_detail(entry, comment_body="", comment_error=None):
     """Keep the flight and its discussion visible after invalid comment submissions."""
     flight_id = entry["id"]
     return_params = flight_return_params(entry["username"])
-    list_params = return_params | {"_anchor": f"flight-{flight_id}"}
-    traveller = list_params.pop("traveller", None)
-    if list_params.pop("back", None):
-        list_params["_anchor"] = "history-heading" if traveller else None
-    if traveller:
-        back_url = url_for("traveller_profile", username=traveller, **list_params)
-        back_label = traveller + "’s flight history"
-    else:
-        back_url = url_for("index", **list_params)
-        back_label = "Explore flights"
+    traveller = return_params.get("traveller")
+    back_label = traveller + "’s flight history" if traveller else "Explore flights"
     return render_template("flight.html", flight=entry, rating_fields=reviews.RATING_FIELDS,
-                           back_label=back_label, back_url=back_url, return_params=return_params,
+                           back_url=origin_list_url(return_params, flight_id),
+                           back_label=back_label, return_params=return_params,
                            comments=comments.list_comments(flight_id),
                            comment_body=comment_body, comment_error=comment_error)
 
@@ -526,10 +538,12 @@ def flight_form(entry=None):
             return redirect(saved_flight_url(flight_id, return_params))
     hidden_keys = flights.ROUTE_FIELDS if details else flights.DETAIL_FIELDS
     hidden_fields = {key: values[key] for key in hidden_keys}
-    cancel_url = (url_for("flight_detail", flight_id=entry["id"], **return_params) if entry
-                  else url_for("traveller_profile", username=g.user["username"]))
+    if entry:
+        cancel_url = url_for("flight_detail", flight_id=entry["id"], **return_params)
+    else:
+        cancel_url = safe_return_url() or url_for("traveller_profile", username=g.user["username"])
     return render_template("flight_form.html", hidden_fields=hidden_fields, values=values,
-                           errors=errors, names=names, cancel_url=cancel_url,
+                           errors=errors, names=names, cancel_url=cancel_url, back_url=cancel_url,
                            details=details, editing=entry is not None, cabins=cabins,
                            purposes=purposes, rating_fields=reviews.RATING_FIELDS,
                            detail_fields=flights.DETAIL_FIELDS,
@@ -555,9 +569,15 @@ def edit_flight(flight_id):
 def delete_flight(flight_id):
     """Confirm deletion before accepting the protected POST."""
     entry = find_flight(flight_id, owner=True)
+    params = flight_return_params(entry["username"])
     if request.method == "POST":
         flights.delete(flight_id, g.user["id"])
         flash("Flight deleted.")
-        return redirect(url_for("traveller_profile", username=g.user["username"]))
-    return render_template("delete_flight.html", flight=entry,
-                           return_params=flight_return_params(entry["username"]))
+        if not params:
+            params["traveller"] = entry["username"]
+        if "page" in params:
+            filters, _ = flights.search_filters(params)
+            owner_id = entry["user_id"] if "traveller" in params else None
+            clamp_return_page(params, filters, owner_id)
+        return redirect(origin_list_url(params))
+    return render_template("delete_flight.html", flight=entry, return_params=params)

@@ -160,6 +160,80 @@ class FlightsTest(unittest.TestCase):
             self.assertEqual(saved.location, detail)
             self.assertIn(back, Page(self.client.get(saved.location)).links)
 
+    @patch.object(flights, "PAGE_SIZE", 2)
+    def test_cancel_add_from_each_list_and_form_step(self):
+        """Cancel returns to the same filtered page from either step of Add flight."""
+        filters = {"from": "HEL", "to": "AMS", "airline": "A&B", "flight_number": "AY123"}
+        with app.app_context():
+            for _ in range(3):
+                flights.save(self.values | {"airline": "A&B", "flight_number": "AY123"}, self.other)
+        for source in ("/", "/travellers/Another"):
+            query = filters | {"page": "2"}
+            listing = Page(self.client.get(source, query_string=query))
+            add = next(link for link in listing.links if urlsplit(link).path == "/flights/new")
+            route = self.client.get(add)
+            details = self._submit_rendered_form(add, self.values | {"action": "continue"})
+            for name, step in (("route", route), ("details", details)):
+                with self.subTest(source=source, step=name):
+                    cancel = urlsplit(Page(step).links[-1])
+                    self.assertEqual(cancel.path, source)
+                    self.assertEqual(parse_qs(cancel.query), {k: [v] for k, v in query.items()})
+                    self.assertEqual(cancel.fragment, "history-heading" if source != "/" else "")
+                    self.assertEqual(flight_paths(Page(self.client.get(cancel.geturl())).links),
+                                     flight_paths(listing.links))
+
+    @patch.object(flights, "PAGE_SIZE", 2)
+    def test_delete_returns_to_remaining_filtered_page(self):
+        """Stay on page two until its final match is deleted, in Explore and a profile."""
+        for source, airline in (("/", "A&B"), ("/travellers/Traveller", "Finnair")):
+            with app.app_context():
+                for _ in range(4):
+                    flights.save(self.values | {"airline": airline}, self.owner)
+                if source != "/":
+                    flights.save(self.values | {"airline": airline}, self.other)
+            for count in (3, 2):
+                with self.subTest(source=source, remaining=count):
+                    query = {"from": "HEL", "airline": airline, "page": "2"}
+                    listing = Page(self.client.get(source, query_string=query))
+                    detail = next(link for link in listing.links if flight_paths([link]))
+                    delete = next(link for link in Page(self.client.get(detail)).links
+                                  if urlsplit(link).path.endswith("/delete"))
+                    result = self._submit_rendered_form(delete)
+                    self.assertEqual(result.status_code, 302)
+                    target = urlsplit(result.location)
+                    self.assertEqual(target.path, source)
+                    if count <= 2:
+                        del query["page"]
+                    self.assertEqual(parse_qs(target.query), {k: [v] for k, v in query.items()})
+                    returned = self.client.get(result.location)
+                    self.assertEqual(returned.status_code, 200)
+                    self.assertIn(b"Flight deleted.", returned.data)
+                    self.assertNotIn(urlsplit(detail).path, flight_paths(Page(returned).links))
+
+    @patch.object(flights, "PAGE_SIZE", 1)
+    def test_delete_on_unfiltered_explore_stays_in_explore(self):
+        """Dropping the page parameter must still lead back to Explore, even when empty."""
+        self.create()
+        self.create()
+        for source in ("/?page=2", "/"):
+            listing = Page(self.client.get(source))
+            detail = next(link for link in listing.links if flight_paths([link]))
+            delete = next(link for link in Page(self.client.get(detail)).links
+                          if urlsplit(link).path.endswith("/delete"))
+            result = self._submit_rendered_form(delete)
+            self.assertEqual(result.location, "/")
+            returned = self.client.get(result.location)
+            self.assertIn(b"Flight deleted.", returned.data)
+        self.assertIn(b"No flights yet", returned.data)
+
+    def test_delete_newly_saved_flight_returns_to_own_profile(self):
+        """A detail page opened after creation has no originating list."""
+        detail = self.create()
+        delete = next(link for link in Page(self.client.get(detail)).links
+                      if urlsplit(link).path.endswith("/delete"))
+        result = self._submit_rendered_form(delete)
+        self.assertEqual(urlsplit(result.location).path, "/travellers/Traveller")
+
     def test_detail_drops_invalid_history_parameters(self):
         """Keep valid filters while discarding a mismatched traveller or unsupported values."""
         path = self.create()

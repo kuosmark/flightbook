@@ -20,6 +20,8 @@ exclude unrated flights. The current year follows the server's calendar date.
 
 Filtering or changing pages on a profile takes you to its flight history. After editing an entry
 or commenting, the back link on the flight returns to the original list, filters, and page.
+Cancelling Add flight or deleting an entry also returns you to that list. If deletion empties
+the last page, Flightbook opens the nearest remaining page with the same filters.
 
 Anyone can read comments. Sign in to post up to 2,000 characters. Signing in or creating an
 account from a discussion returns you to that flight's comments. Authors can edit and delete
@@ -100,4 +102,4 @@ python -m unittest discover -s tests -v
 
 Tests use a temporary database and won’t change your diary.
 
-On 28 November 2026, all 87 tests passed and Pylint scored 10.00/10 with the repository settings.
+On 28 November 2026, all 91 tests passed and Pylint scored 10.00/10 with the repository settings.
