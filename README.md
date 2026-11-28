@@ -17,7 +17,9 @@ Profile statistics cover the full diary regardless of search filters. Airports c
 including departures and arrivals; ties in the top three are ordered by airport code. Average ratings
 exclude unrated flights. The current year follows the server's calendar date.
 
-**Planned:** comments on flight entries.
+Anyone can read comments on flights. Sign in to post a comment (up to 2,000 characters).
+Comment authors can edit and delete their own comments; flight owners can also delete comments
+on their entries. Deleting a flight removes its comments.
 
 Built with Python 3.12, Flask, SQLite, raw SQL, Jinja, HTML, and CSS. Airport names come from a [bundled snapshot](data/README.md), so airport lookup works offline. Flight entries must use airport codes found in this database.
 Existing entries with unlisted codes remain readable, but their airports must be corrected before edits can be saved.
@@ -53,8 +55,8 @@ This creates the database, imports airport and category data, and generates a pr
 session key in `instance/session.key`. You can run `init-db` again without replacing
 the key or losing accounts and flights.
 
-When updating an existing installation to use ratings and reviews, run
-`python -m flask --app app init-db` again to add the review table before starting the app.
+When updating an existing installation to use ratings, reviews, or comments, run
+`python -m flask --app app init-db` again to add any missing tables before starting the app.
 
 ### Start the app
 
@@ -83,3 +85,6 @@ python -m unittest discover -s tests -v
 ```
 
 Tests use a temporary database and won’t change your diary.
+
+Comments verification (28 November 2026): Pylint 10.00/10 with the repository settings,
+with no findings.

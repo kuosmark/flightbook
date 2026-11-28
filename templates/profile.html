@@ -3,10 +3,7 @@
 {% block content %}
 <section class="flight-section traveller-profile" aria-labelledby="profile-heading">
   <div class="section-heading">
-    <div>
-      <p class="field-hint">Traveller profile</p>
-      <h1 id="profile-heading">{{ profile.username }}</h1>
-    </div>
+    <h1 id="profile-heading">{{ profile.username }}</h1>
     {% if g.user and g.user.id == profile.id %}
       <a class="button" href="{{ url_for('new_flight') }}">Add flight</a>
     {% endif %}

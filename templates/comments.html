@@ -1,0 +1,38 @@
+<section class="flight-comments" id="comments" aria-labelledby="comments-heading">
+  <h2 id="comments-heading">Comments</h2>
+  {% if comments %}
+    <ol class="comment-list">
+      {% for comment in comments %}
+        <li id="comment-{{ comment.id }}">
+          <p class="comment-meta">
+            <a href="{{ url_for('traveller_profile', username=comment.username) }}">{{ comment.username }}</a>
+            <time class="field-hint" datetime="{{ comment.created_at|replace(' ', 'T') }}Z">{{ comment.created_at[:10]|flight_date }} · {{ comment.created_at[11:16] }} UTC</time>
+          </p>
+          <p class="comment-body review-text">{{ comment.body }}</p>
+          {% if g.user and (g.user.id == comment.user_id or g.user.id == flight.user_id) %}
+            <div class="form-actions">
+              {% if g.user.id == comment.user_id %}
+                <a href="{{ url_for('edit_comment', comment_id=comment.id) }}">Edit comment</a>
+              {% endif %}
+              <a href="{{ url_for('delete_comment', comment_id=comment.id) }}">Delete comment</a>
+            </div>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ol>
+  {% else %}
+    <p class="field-hint comment-empty">No comments yet.</p>
+  {% endif %}
+  {% if g.user %}
+    <form class="comment-form" method="post"
+          action="{{ url_for('add_comment', flight_id=flight.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
+      {% with body=comment_body, error=comment_error %}
+        {% include "comment_fields.html" %}
+      {% endwith %}
+      <button class="button" type="submit">Post comment</button>
+    </form>
+  {% else %}
+    <p><a href="{{ url_for('login') }}">Log in</a> to comment.</p>
+  {% endif %}
+</section>

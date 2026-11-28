@@ -524,7 +524,8 @@ a.button {
   margin-top: 1rem;
 }
 
-.flight-review-editor textarea {
+.flight-review-editor textarea,
+.comment-form textarea {
   background: #fff;
   border: 1px solid var(--line);
   border-radius: 0.4rem;
@@ -607,4 +608,54 @@ a.button {
   .profile-summaries {
     grid-template-columns: 1fr;
   }
+}
+
+.flight-comments {
+  margin-top: 3rem;
+}
+
+.comment-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.comment-list > li {
+  border-bottom: 1px solid var(--line);
+  padding-block: 1.5rem;
+}
+
+.comment-meta {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+}
+
+.comment-meta a {
+  overflow-wrap: anywhere;
+}
+
+.comment-body {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+  max-width: 44rem;
+  padding: 1rem;
+}
+
+.comment-form {
+  display: grid;
+  gap: 1.5rem;
+  justify-items: start;
+  margin-top: 2rem;
+  max-width: 44rem;
+}
+
+.comment-form .form-field {
+  width: 100%;
+}
+
+.comment-empty {
+  margin-top: 1.5rem;
 }

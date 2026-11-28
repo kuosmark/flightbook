@@ -10,6 +10,7 @@ import click
 from flask import Flask, abort, g, redirect, render_template, request, session, url_for
 
 import db
+import comments
 from session_key import load_key
 import users
 import flights
@@ -288,7 +289,7 @@ def flight_pagination(page, total):
 def require_login():
     """Require an account for personal pages and changes."""
     if g.user is None:
-        abort(401, description="Log in to manage your flights.")
+        abort(401, description="Log in to continue.")
 
 
 def find_flight(flight_id, owner=False):
@@ -326,7 +327,12 @@ def traveller_profile(username):
 @app.get("/flights/<int:flight_id>")
 def flight_detail(flight_id):
     """Show a flight to any visitor, preserving the originating history."""
-    entry = find_flight(flight_id)
+    return render_flight_detail(find_flight(flight_id))
+
+
+def render_flight_detail(entry, comment_body="", comment_error=None):
+    """Keep the flight and its discussion visible after invalid comment submissions."""
+    flight_id = entry["id"]
     mine = request.args.get("scope") == "mine"
     filters, _ = flights.search_filters(request.args)
     page = request.args.get("page", 1, type=int)
@@ -338,7 +344,67 @@ def flight_detail(flight_id):
         back_url = url_for("my_flights" if mine else "index", **params)
         back_label = "My flights" if mine else "Public flights"
     return render_template("flight.html", flight=entry, rating_fields=reviews.RATING_FIELDS,
-                           back_label=back_label, back_url=back_url)
+                           back_label=back_label, back_url=back_url,
+                           comments=comments.list_comments(flight_id),
+                           comment_body=comment_body, comment_error=comment_error)
+
+
+@app.post("/flights/<int:flight_id>/comments")
+def add_comment(flight_id):
+    """Post a validated comment on an existing public flight."""
+    require_login()
+    entry = find_flight(flight_id)
+    submitted = request.form.get("body", "")
+    body = comments.form_body(submitted)
+    error = comments.body_error(body)
+    if error:
+        return render_flight_detail(entry, submitted, error), 400
+    comment_id = comments.create(flight_id, g.user["id"], body)
+    return redirect(url_for("flight_detail", flight_id=flight_id,
+                            _anchor=f"comment-{comment_id}"))
+
+
+def find_comment(comment_id, deleting=False):
+    """Authenticate before looking up a comment and checking the required permission."""
+    require_login()
+    if not 1 <= comment_id <= SQLITE_MAX_INTEGER:
+        abort(404)
+    comment = comments.get_comment(comment_id)
+    if comment is None:
+        abort(404)
+    if comment["user_id"] != g.user["id"] and not (
+            deleting and comment["flight_owner_id"] == g.user["id"]):
+        abort(403)
+    return comment
+
+
+@app.route("/comments/<int:comment_id>/edit", methods=["GET", "POST"])
+def edit_comment(comment_id):
+    """Let the author edit a comment without changing its original timestamp."""
+    comment = find_comment(comment_id)
+    body = comment["body"]
+    error = None
+    if request.method == "POST":
+        body = request.form.get("body", "")
+        normalized = comments.form_body(body)
+        error = comments.body_error(normalized)
+        if error is None:
+            comments.update(comment_id, g.user["id"], normalized)
+            return redirect(url_for("flight_detail", flight_id=comment["flight_id"],
+                                    _anchor=f"comment-{comment_id}"))
+    return render_template("comment_edit.html", comment=comment, body=body, error=error), (
+        400 if error else 200)
+
+
+@app.route("/comments/<int:comment_id>/delete", methods=["GET", "POST"])
+def delete_comment(comment_id):
+    """Confirm deletion by the comment author or flight owner."""
+    comment = find_comment(comment_id, deleting=True)
+    if request.method == "POST":
+        comments.delete(comment_id, g.user["id"])
+        return redirect(url_for("flight_detail", flight_id=comment["flight_id"],
+                                _anchor="comments"))
+    return render_template("comment_delete.html", comment=comment)
 
 
 def flight_form(entry=None):
