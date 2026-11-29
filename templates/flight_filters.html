@@ -1,7 +1,23 @@
 {% from "airport_field.html" import airport_field %}
+{% set endpoints = [('from', 'From'), ('to', 'To')] %}
+{% set other_fields = [('airline', 'Airline'), ('flight_number', 'Flight number'),
+                       ('airport', 'Departing or arriving at (airport code)'), ('year', 'Year')] %}
 
 <details class="flight-filters"{% if filters_open %} open{% endif %}>
   <summary>Filter flights</summary>
+  {% if errors %}
+    <div class="form-error">
+      <h2 id="filter-errors" tabindex="-1" autofocus>Check your filters</h2>
+      <ul>
+        {% for key, label in endpoints + other_fields if key in errors %}
+          <li>
+            <a href="#{{ key if key in ('from', 'to') else 'filter-' ~ key }}">{{ label }}</a>
+            – {{ errors[key] }}
+          </li>
+        {% endfor %}
+      </ul>
+    </div>
+  {% endif %}
   <form class="flight-search form-grid" role="search" aria-label="Search flights"
         method="get" action="{{ flight_list_url(_anchor=none) }}">
     <input type="hidden" name="applied_page" value="{{ page }}">
@@ -10,14 +26,13 @@
     {% endfor %}
     <button type="submit" hidden>Search</button>
 
-    {% for key, label in [('from', 'From'), ('to', 'To')] %}
+    {% for key, label in endpoints %}
       {{ airport_field(
           key, label, draft.get(key, ''), errors.get(key),
           picked_name=picked.get(key), focus=focus == key
       ) }}
     {% endfor %}
-    {% for key, label in [('airline', 'Airline'), ('flight_number', 'Flight number'),
-                          ('airport', 'Departing or arriving at (airport code)'), ('year', 'Year')]
+    {% for key, label in other_fields
            if key != 'airport' or key in draft or key in filters %}
       <div class="form-field">
         <label for="filter-{{ key }}">{{ label }}</label>

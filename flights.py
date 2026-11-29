@@ -6,6 +6,7 @@ import re
 import db
 import reviews
 
+EARLIEST_DEPARTURE = date(1900, 1, 1)
 PAGE_SIZE = 20
 AIRPORT_RESULT_LIMIT = 20
 FLIGHT_NUMBER = re.compile(r"(?=[A-Z0-9]{0,1}[A-Z])[A-Z0-9]{2}[0-9]{1,4}[A-Z]?")
@@ -59,8 +60,10 @@ def route_errors(values, names):
     except ValueError:
         departure = None
     if (not departure or departure.isoformat() != values["departure_date"]
-            or departure > date.today()):
-        errors["departure_date"] = "Enter a valid departure date on or before today."
+            or not EARLIEST_DEPARTURE <= departure <= date.today()):
+        errors["departure_date"] = (
+            f"Enter a departure date between 1 January {EARLIEST_DEPARTURE.year} and today."
+        )
     for field in ("departure_code", "arrival_code"):
         if error := airport_code_error(values[field]):
             errors[field] = error
@@ -127,6 +130,16 @@ def get_flight(flight_id):
     return rows[0] if rows else None
 
 
+def year_filter_error(value):
+    """Check the year format before applying the diary's date bounds."""
+    current_year = date.today().year
+    if not re.fullmatch(r"[0-9]{4}", value):
+        return f"Enter a four-digit year, such as {current_year}."
+    if not EARLIEST_DEPARTURE.year <= int(value) <= current_year:
+        return f"Enter a year between {EARLIEST_DEPARTURE.year} and {current_year}."
+    return None
+
+
 def search_filters(args):
     """Read only supported, nonempty filters and report errors next to their fields."""
     filters = {}
@@ -141,8 +154,9 @@ def search_filters(args):
         if key in ("from", "to", "airport"):
             if error := airport_code_error(value):
                 errors[key] = error
-        elif key == "year" and (not re.fullmatch(r"[0-9]{4}", value) or value == "0000"):
-            errors[key] = "Enter a four-digit year from 0001 to 9999."
+        elif key == "year":
+            if error := year_filter_error(value):
+                errors[key] = error
         elif key == "flight_number" and not FLIGHT_NUMBER.fullmatch(value):
             errors[key] = "Enter a full flight number, such as AY123."
         elif key == "airline" and len(value) > 100:
