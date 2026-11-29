@@ -107,6 +107,19 @@ class FlightsTest(unittest.TestCase):
             self.assertEqual(invalid.status_code, 400)
             self.assertIn(b"Filter flights", invalid.data)
 
+    def test_flight_deleted_during_edit_returns_not_found(self):
+        """An edit cannot redirect to a flight removed after the ownership check."""
+        path = self.create()
+        save = flights.save
+
+        def delete_then_save(values, user_id, flight_id):
+            flights.delete(flight_id, user_id)
+            return save(values, user_id, flight_id)
+
+        with patch.object(flights, "save", side_effect=delete_then_save):
+            response = self.post(path + "/edit", self.values | {"action": "save"})
+        self.assertEqual(response.status_code, 404)
+
     def test_create_edit_delete_and_public_visibility(self):
         """Round-trip all fields, preserve ownership, and confirm before deletion."""
         path = self.create(departure_code=" hel ", arrival_code="ams", airline="Finnair",
