@@ -50,7 +50,7 @@ Statistics cover the full diary regardless of the history filters. Each airport 
 
 Flightbook stores your diary in `flightbook.db` and its private session key in `instance/session.key`. If you set `FLIGHTBOOK_SECRET_KEY`, Flightbook uses that key instead.
 
-After updating an existing installation, run `python -m flask --app app init-db` with the virtual environment active. This creates missing tables and imports airport and category data while preserving your accounts, flights, and session key. Older entries with unlisted airports remain readable. To edit one, choose airports from the [bundled airport list](data/README.md). Old **My flights** bookmarks open your profile.
+After updating an existing installation, run `python -m flask --app app init-db` with the virtual environment active. This creates missing tables and imports airport and category data while preserving your accounts, flights, and session key. Older entries with unlisted airports remain readable. To edit one, choose airports from the [bundled airport list](data/README.md).
 
 Run `init-db` after updating to preserve existing flight and comment links. From this upgrade onward, newly assigned IDs are never reused after deletion. Older versions did not record IDs that had already been deleted.
 
