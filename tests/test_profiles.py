@@ -121,6 +121,36 @@ class ProfilesTest(unittest.TestCase):
             self.assertEqual(flights.count_flights({}, self.owner), 4)
             self.assertEqual(flights.flights_in_year(self.owner, 2026), 2)
 
+    def test_airport_and_year_history_links(self):
+        """Shortcuts reflect the whole profile; matching includes either route endpoint."""
+        year = date.today().year
+        first = self.add(departure_date=f"{year}-01-01")
+        last = self.add(departure_code="AMS", arrival_code="HEL", departure_date=f"{year}-12-31")
+        older = self.add(departure_date=f"{year - 1}-12-31")
+        other = self.add(self.other, departure_date=f"{year}-01-01")
+        unrelated = self.add(departure_code="LHR", arrival_code="CDG",
+                             departure_date=f"{year}-01-01")
+        profile = Page(self.client.get(self.path))
+        airport_link = self.path + "?airport=HEL#history-heading"
+        year_link = self.path + f"?year={year}#history-heading"
+        self.assertIn(airport_link, profile.links)
+        self.assertIn(year_link, profile.links)
+
+        def listed(path):
+            return {urlparse(link).path for link in Page(self.client.get(path)).links
+                    if link.startswith("/flights/")}
+
+        self.assertEqual(listed(airport_link), {f"/flights/{i}" for i in (first, last, older)})
+        self.assertEqual(listed(year_link), {f"/flights/{i}" for i in (first, last, unrelated)})
+        self.assertEqual(listed(f"/?airport=hel&year={year}"),
+                         {f"/flights/{i}" for i in (first, last, other)})
+        self.assertEqual(listed(self.path + f"?airport=HEL&year={year}&from=AMS"),
+                         {f"/flights/{last}"})
+        for invalid in ("25", "0000", "２０２５"):
+            response = self.client.get(self.path, query_string={"year": invalid})
+            self.assertEqual(response.status_code, 400)
+            self.assertIn(b'aria-describedby="error-year"', response.data)
+
     def test_statistics_update_after_edit_and_delete(self):
         """Profile totals reflect the saved diary rather than cached counters."""
         flight_id = self.add(overall_rating="5")

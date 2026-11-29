@@ -131,16 +131,18 @@ def search_filters(args):
     """Read only supported, nonempty filters and report errors next to their fields."""
     filters = {}
     errors = {}
-    for key in ("from", "to", "airline", "flight_number"):
+    for key in ("from", "to", "airport", "airline", "flight_number", "year"):
         value = args.get(key, "").strip()
         if not value:
             continue
         if key != "airline" and value.isascii():
             value = value.upper()
         filters[key] = value
-        if key in ("from", "to"):
+        if key in ("from", "to", "airport"):
             if error := airport_code_error(value):
                 errors[key] = error
+        elif key == "year" and (not re.fullmatch(r"[0-9]{4}", value) or value == "0000"):
+            errors[key] = "Enter a four-digit year from 0001 to 9999."
         elif key == "flight_number" and not FLIGHT_NUMBER.fullmatch(value):
             errors[key] = "Enter a full flight number, such as AY123."
         elif key == "airline" and len(value) > 100:
@@ -160,6 +162,12 @@ def listing_conditions(filters, user_id):
         if key in filters:
             conditions.append(f"f.{column} = ?")
             parameters.append(filters[key])
+    if "airport" in filters:
+        conditions.append("(f.departure_code = ? OR f.arrival_code = ?)")
+        parameters.extend([filters["airport"], filters["airport"]])
+    if "year" in filters:
+        conditions.append("f.departure_date BETWEEN ? AND ?")
+        parameters.extend([f"{filters['year']}-01-01", f"{filters['year']}-12-31"])
     if "airline" in filters:
         conditions.append("instr(casefold(coalesce(f.airline, '')), ?) > 0")
         parameters.append(filters["airline"].casefold())
@@ -194,9 +202,7 @@ def delete(flight_id, user_id):
 
 def flights_in_year(user_id, year):
     """Count the traveller's flights departing within the selected calendar year."""
-    return db.query("""SELECT COUNT(*) AS total FROM flights
-        WHERE user_id = ? AND departure_date >= ? AND departure_date < ?""",
-                    [user_id, f"{year}-01-01", f"{year + 1}-01-01"])[0]["total"]
+    return count_flights({"year": f"{year:04d}"}, user_id)
 
 
 def rating_statistics(user_id):

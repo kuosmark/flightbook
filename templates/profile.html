@@ -16,7 +16,14 @@
     </div>
     <div>
       <dt>Flights this year <span class="field-hint">({{ statistics.year }})</span></dt>
-      <dd>{{ statistics.this_year }}</dd>
+      <dd>
+        {% if statistics.this_year %}
+          <a href="{{ flight_list_url(year=statistics.year) }}"
+             aria-label="{{ statistics.this_year }} {{ 'flight' if statistics.this_year == 1 else 'flights' }} in {{ statistics.year }} by {{ profile.username }}">{{ statistics.this_year }}</a>
+        {% else %}
+          0
+        {% endif %}
+      </dd>
     </div>
   </dl>
   <div class="profile-summaries">
@@ -27,7 +34,8 @@
           {% for airport in statistics.top_airports %}
             <li>
               <span><strong>{{ airport.code }}</strong> · {{ airport.name or 'Unlisted airport' }}</span>
-              <span class="field-hint">{{ airport.total }} {{ 'flight' if airport.total == 1 else 'flights' }}</span>
+              <a class="field-hint" href="{{ flight_list_url(airport=airport.code) }}"
+                 aria-label="See {{ airport.total }} {{ 'flight' if airport.total == 1 else 'flights' }} departing from or arriving at {{ airport.code }}">{{ airport.total }} {{ 'flight' if airport.total == 1 else 'flights' }}</a>
             </li>
           {% endfor %}
         </ol>

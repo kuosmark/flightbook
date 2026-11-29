@@ -216,7 +216,7 @@ def return_to_search(previous, draft, picked):
         filters["page"] = previous["page"]
     target = flight_list_url(_anchor=None, **(filters or {"filter": "1"}))
     field = request.args["find"]
-    # A normal draft is at most 113 characters; do not put oversized input in a cookie.
+    # Keep oversized search drafts out of the session cookie.
     if sum(map(len, draft.values())) > 256:
         abort(400)
     session["airport_return"] = {"target": target, "draft": draft, "picked": picked,
@@ -226,10 +226,12 @@ def return_to_search(previous, draft, picked):
 
 def applied_filter_labels(filters):
     """Describe the submitted filters in form order, resolving airport codes together."""
-    names = flights.airport_names((filters.get("from"), filters.get("to"))) if filters else {}
+    endpoints = (filters.get("from"), filters.get("to"))
+    names = flights.airport_names(endpoints) if any(endpoints) else {}
     labels = []
     for key, label in (("from", "From"), ("to", "To"), ("airline", "Airline"),
-                       ("flight_number", "Flight number")):
+                       ("flight_number", "Flight number"), ("airport", "Departing or arriving at"),
+                       ("year", "Year")):
         if key in filters:
             value = filters[key]
             if key in ("from", "to"):
