@@ -8,11 +8,14 @@ Anyone can browse and search flight entries. Sign in to log a flight. Only you c
 - Log, edit, and delete flights with their route, departure date, and optional details like airline, flight number, and cabin class.
 - Add optional 1–5 star ratings for the overall experience, seat comfort, cabin service, food and drinks, entertainment, and Wi-Fi, plus a written review of up to 5,000 characters.
 - Explore recent flight entries from all travellers, or open My profile for your statistics and flight history.
-- Filter Explore and profile histories by departure airport, arrival airport, airline, or flight number.
+- Filter Explore and profile histories by departure airport, arrival airport, airline, flight number, or departure year.
 - Add a flight from the shared navigation. Existing My flights bookmarks redirect to your profile.
 - Browse public traveller profiles with searchable flight histories, ordered by departure date.
 - See each traveller's total flights, distinct airports, flights this year, three most-used airports,
   and average overall rating with the number of rated flights.
+
+On a profile, select an airport’s flight count to see departures and arrivals there, or select
+the current-year flight count to see that year’s history.
 
 Profile statistics cover the full diary regardless of search filters. Airports count once per flight,
 including departures and arrivals. Ties in the top three are ordered by airport code. Average ratings

@@ -16,10 +16,13 @@
           picked_name=picked.get(key), focus=focus == key
       ) }}
     {% endfor %}
-    {% for key, label in [('airline', 'Airline'), ('flight_number', 'Flight number')] %}
+    {% for key, label in [('airline', 'Airline'), ('flight_number', 'Flight number'),
+                          ('airport', 'Departing or arriving at (airport code)'), ('year', 'Year')]
+           if key != 'airport' or key in draft or key in filters %}
       <div class="form-field">
         <label for="filter-{{ key }}">{{ label }}</label>
         <input id="filter-{{ key }}" name="{{ key }}" value="{{ draft.get(key, '') }}"
+               {% if key == 'year' %}inputmode="numeric" maxlength="4"{% endif %}
                {% if key in errors %}
                  aria-invalid="true" aria-describedby="error-{{ key }}"
                {% endif %}>
