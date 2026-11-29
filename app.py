@@ -553,6 +553,7 @@ def flight_form(entry=None):
                            detail_fields=flights.DETAIL_FIELDS,
                            show_rating_details=any(values[key] or key in errors
                                                    for key in reviews.RATING_FIELDS[1:]),
+                           earliest_departure=flights.EARLIEST_DEPARTURE,
                            today=date.today().isoformat(), picked=picked), (
                                400 if errors else 200)
 

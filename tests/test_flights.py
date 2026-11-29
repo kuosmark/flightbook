@@ -295,10 +295,27 @@ class FlightsTest(unittest.TestCase):
                 self.assertEqual(response.status_code, 403)
         self.assertEqual(self.client.get(path).status_code, 200)
 
+    def test_departure_date_and_year_filter_boundaries(self):
+        """Both ends of the diary's date range can be saved and found by year."""
+        today = date.today()
+        for departure in ("1900-01-01", today.isoformat()):
+            with self.subTest(departure=departure):
+                path = self.create(departure_date=departure)
+                response = self.client.get("/", query_string={"year": departure[:4]})
+                self.assertEqual(response.status_code, 200)
+                self.assertIn(path, flight_paths(Page(response).links))
+        for year in (1899, today.year + 1):
+            with self.subTest(year=year):
+                response = self.client.get("/", query_string={"year": str(year)})
+                self.assertEqual(response.status_code, 400)
+                self.assertIn(f"Enter a year between 1900 and {today.year}.",
+                              response.get_data(as_text=True))
+
     def test_invalid_fields_do_not_create_flights(self):
         """Validate real dates, strict codes, lengths, and category types."""
         cases = [
             ("departure_date", "2025-02-30"), ("departure_date", "20250115"),
+            ("departure_date", "1899-12-31"),
             ("departure_date", (date.today() + timedelta(days=1)).isoformat()),
             ("departure_code", "HÉL"), ("arrival_code", "AM"), ("departure_code", ""),
             ("flight_number", "ay 1 23"), ("flight_number", "AY 123"),
