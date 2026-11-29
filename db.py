@@ -1,5 +1,6 @@
 """SQLite connections and schema initialization."""
 
+from contextlib import closing
 import csv
 import sqlite3
 
@@ -24,10 +25,48 @@ def close_connection(_error=None):
         connection.close()
 
 
+# Columns copied when upgrading diaries created before public IDs used AUTOINCREMENT.
+DIARY_COLUMNS = {
+    "flights": "id, user_id, departure_date, departure_code, arrival_code, airline, "
+              "flight_number, aircraft, seat, cabin_id, purpose_id",
+    "comments": "id, flight_id, user_id, body, created_at",
+}
+
+
+def initialize_schema():
+    """Install the schema and upgrade existing public IDs in a single transaction."""
+    with current_app.open_resource("schema.sql", mode="r") as source:
+        schema = source.read()
+
+    # On this dedicated connection, dropping the old flights table must not cascade
+    # into reviews or comments. Check the restored relationships before committing.
+    with closing(sqlite3.connect(current_app.config["DATABASE"], autocommit=True)) as connection:
+        connection.execute("PRAGMA foreign_keys = OFF")
+        connection.execute("BEGIN IMMEDIATE")
+        legacy_tables = connection.execute(
+            """SELECT name FROM sqlite_schema WHERE type = 'table'
+               AND name IN ('flights', 'comments') AND instr(upper(sql), 'AUTOINCREMENT') = 0"""
+        ).fetchall()
+        for (table,) in legacy_tables:
+            columns = DIARY_COLUMNS[table]
+            connection.execute(f"CREATE TEMP TABLE saved_{table} AS SELECT {columns} FROM {table}")
+            connection.execute(f"DROP TABLE {table}")
+
+        connection.executescript(schema)
+        for (table,) in legacy_tables:
+            columns = DIARY_COLUMNS[table]
+            connection.execute(
+                f"INSERT INTO {table} ({columns}) SELECT {columns} FROM saved_{table}"
+            )
+
+        if legacy_tables and connection.execute("PRAGMA foreign_key_check").fetchone():
+            raise sqlite3.IntegrityError("The diary contains a broken database reference.")
+        connection.execute("COMMIT")
+
+
 def init_db():
     """Create missing tables and load the airport snapshot without deleting user data."""
-    with current_app.open_resource("schema.sql") as schema:
-        get_connection().executescript(schema.read().decode("utf-8"))
+    initialize_schema()
 
     with open(current_app.root_path + "/data/airports.csv", encoding="utf-8", newline="") as source:
         rows = csv.DictReader(source)

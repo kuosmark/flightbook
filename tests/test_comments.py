@@ -290,6 +290,14 @@ class CommentsTest(CommentCase):
         self.assertEqual([row["id"] for row in rows], [other_id])
         self.assertEqual(rows[0]["body"], "Keep this comment.")
 
+    def test_deleted_comment_links_stay_deleted(self):
+        """A new comment cannot take over a deleted comment's edit or delete URL."""
+        deleted = self.add()
+        self.assertEqual(self.post(f"/comments/{deleted}/delete").status_code, 302)
+        self.assertNotEqual(self.add(), deleted)
+        for action in ("edit", "delete"):
+            self.assertEqual(self.client.get(f"/comments/{deleted}/{action}").status_code, 404)
+
     def test_schema_upgrade_is_repeatable(self):
         """Existing installations gain comments without losing accounts or flights."""
         with app.app_context():
