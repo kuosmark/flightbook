@@ -124,6 +124,7 @@ class CommentsTest(CommentCase):
                     response = self.post(path, body=body)
                     self.assertEqual(response.status_code, 400)
                     self.assertIn("Remove null characters", response.get_data(as_text=True))
+                    self.assertRegex(response.data, rb"<textarea[^>]* autofocus")
                     self.assertEqual(Page(response).values["body"], body)
                     self.assertEqual(self.rows(), before)
 
