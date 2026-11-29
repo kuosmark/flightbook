@@ -101,6 +101,19 @@ class FlightsTest(unittest.TestCase):
             self.assertEqual(invalid.status_code, 400)
             self.assertIn(b"Filter flights", invalid.data)
 
+    def test_flight_deleted_during_edit_returns_not_found(self):
+        """An edit cannot redirect to a flight removed after the ownership check."""
+        path = self.create()
+        save = flights.save
+
+        def delete_then_save(values, user_id, flight_id):
+            flights.delete(flight_id, user_id)
+            return save(values, user_id, flight_id)
+
+        with patch.object(flights, "save", side_effect=delete_then_save):
+            response = self.post(path + "/edit", self.values | {"action": "save"})
+        self.assertEqual(response.status_code, 404)
+
     def test_create_edit_delete_and_public_visibility(self):
         """Round-trip all fields, preserve ownership, and confirm before deletion."""
         path = self.create(departure_code=" hel ", arrival_code="ams", airline="Finnair",
@@ -289,10 +302,27 @@ class FlightsTest(unittest.TestCase):
                 self.assertEqual(response.status_code, 403)
         self.assertEqual(self.client.get(path).status_code, 200)
 
+    def test_departure_date_and_year_filter_boundaries(self):
+        """Both ends of the diary's date range can be saved and found by year."""
+        today = date.today()
+        for departure in ("1900-01-01", today.isoformat()):
+            with self.subTest(departure=departure):
+                path = self.create(departure_date=departure)
+                response = self.client.get("/", query_string={"year": departure[:4]})
+                self.assertEqual(response.status_code, 200)
+                self.assertIn(path, flight_paths(Page(response).links))
+        for year in (1899, today.year + 1):
+            with self.subTest(year=year):
+                response = self.client.get("/", query_string={"year": str(year)})
+                self.assertEqual(response.status_code, 400)
+                self.assertIn(f"Enter a year between 1900 and {today.year}.",
+                              response.get_data(as_text=True))
+
     def test_invalid_fields_do_not_create_flights(self):
         """Validate real dates, strict codes, lengths, and category types."""
         cases = [
             ("departure_date", "2025-02-30"), ("departure_date", "20250115"),
+            ("departure_date", "1899-12-31"),
             ("departure_date", (date.today() + timedelta(days=1)).isoformat()),
             ("departure_code", "HÉL"), ("arrival_code", "AM"), ("departure_code", ""),
             ("flight_number", "ay 1 23"), ("flight_number", "AY 123"),
@@ -495,7 +525,7 @@ class FlightsTest(unittest.TestCase):
         path = self.create()
         for route in ("/", "/travellers/Traveller"):
             for key, value in (("from", "H"), ("to", "12A"), ("flight_number", "AY 123"),
-                               ("airline", "x" * 101)):
+                               ("airline", "x" * 101), ("year", "20"), ("airport", "XX")):
                 with self.subTest(route=route, key=key):
                     filters = {"from": "HEL", "airline": "Finnair", key: value}
                     response = self.client.get(route, query_string=filters)
@@ -503,10 +533,21 @@ class FlightsTest(unittest.TestCase):
                     page = Page(response)
                     self.assertEqual({k: page.values[k] for k in filters}, filters)
                     html = response.get_data(as_text=True)
+                    target = key if key in ("from", "to") else f"filter-{key}"
+                    self.assertIn("#" + target, page.links)
+                    self.assertIn(f'id="{target}"', html)
                     self.assertIn(f'aria-describedby="error-{key}"', html)
                     self.assertIn(route, page.links)
                     self.assertNotIn(path, page.links)
+            submitted = self.client.get(route, query_string={"applied_page": "1", "year": "20",
+                                                             "from": "XX"})
+            self.assertEqual(urlsplit(submitted.location).fragment, "filter-errors")
+            invalid = self.client.get(submitted.location)
+            self.assertIn(b'id="filter-errors" tabindex="-1" autofocus', invalid.data)
+            self.assertIn("#from", Page(invalid).links)
+            self.assertIn("#filter-year", Page(invalid).links)
             blank = self.client.get(route, query_string={"from": " "})
+            self.assertNotIn(b'id="filter-errors"', blank.data)
             self.assertIn(path, flight_paths(Page(blank).links))
 
     def test_filtered_pagination_preserves_scope_and_filters(self):

@@ -273,6 +273,8 @@ def flight_listing(profile=None):
         return find_filter_airport(draft)
     if "applied_page" in request.args:
         # Keep submitted searches bookmarkable without the finder's hidden fields.
+        if errors:
+            return redirect(flight_list_url(_anchor="filter-errors", **draft))
         return redirect(flight_list_url(**(draft or {"filter": "1"})))
     pending = session.get("airport_return")
     if pending and pending["target"] == request.full_path.rstrip("?"):
@@ -532,6 +534,8 @@ def flight_form(entry=None):
         errors = flights.detail_errors(values, cabins, purposes) | reviews.errors(values)
         if not errors:
             flight_id = flights.save(values, g.user["id"], entry["id"] if entry else None)
+            if flight_id is None:
+                abort(404)
             return redirect(saved_flight_url(flight_id, return_params))
     hidden_keys = flights.ROUTE_FIELDS if details else flights.DETAIL_FIELDS
     hidden_fields = {key: values[key] for key in hidden_keys}
@@ -546,6 +550,7 @@ def flight_form(entry=None):
                            detail_fields=flights.DETAIL_FIELDS,
                            show_rating_details=any(values[key] or key in errors
                                                    for key in reviews.RATING_FIELDS[1:]),
+                           earliest_departure=flights.EARLIEST_DEPARTURE,
                            today=date.today().isoformat(), picked=picked), (
                                400 if errors else 200)
 

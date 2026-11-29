@@ -10,7 +10,7 @@
 <div class="form-field">
   <label for="departure_date">Departure date</label>
   <input id="departure_date" name="departure_date" type="date"
-         value="{{ values.departure_date }}" max="{{ today }}" required
+         value="{{ values.departure_date }}" min="{{ earliest_departure }}" max="{{ today }}" required
          {{ invalid('departure_date') }}>
   {{ feedback('departure_date') }}
 </div>
