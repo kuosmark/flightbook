@@ -146,6 +146,15 @@ class FlightsTest(unittest.TestCase):
         self.assertEqual(self._submit_rendered_form(path + "/delete").status_code, 302)
         self.assertEqual(self.client.get(path).status_code, 404)
 
+    def test_deleted_flight_link_stays_deleted(self):
+        """A bookmarked flight URL cannot become a link to a new entry."""
+        deleted = self.create()
+        self.assertEqual(self.post(deleted + "/delete").status_code, 302)
+        replacement = self.create()
+        self.assertNotEqual(deleted, replacement)
+        self.assertEqual(self.client.get(deleted).status_code, 404)
+        self.assertEqual(self.client.get(replacement).status_code, 200)
+
     def test_edit_preserves_originating_list(self):
         """Cancel and save return to the same flight and keep its history back link."""
         path = self.create(airline="A&B")

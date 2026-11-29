@@ -2,7 +2,7 @@
   <label for="comment-body">Your comment</label>
   <textarea id="comment-body" name="body" rows="4" maxlength="2000" required
             aria-describedby="comment-limit{% if error %} comment-error{% endif %}"
-            {% if error %}aria-invalid="true"{% endif %}>{{ body }}</textarea>
+            {% if error %}aria-invalid="true" autofocus{% endif %}>{{ body }}</textarea>
   <p class="field-hint" id="comment-limit">Maximum 2,000 characters.</p>
   {% if error %}
     <p class="form-error" id="comment-error" role="alert">{{ error }}</p>
