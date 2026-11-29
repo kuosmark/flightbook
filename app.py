@@ -539,6 +539,8 @@ def flight_form(entry=None):
         errors = flights.detail_errors(values, cabins, purposes) | reviews.errors(values)
         if not errors:
             flight_id = flights.save(values, g.user["id"], entry["id"] if entry else None)
+            if flight_id is None:
+                abort(404)
             return redirect(saved_flight_url(flight_id, return_params))
     hidden_keys = flights.ROUTE_FIELDS if details else flights.DETAIL_FIELDS
     hidden_fields = {key: values[key] for key in hidden_keys}
