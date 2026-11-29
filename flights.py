@@ -87,20 +87,23 @@ def detail_errors(values, cabins, purposes):
 
 def save(values, user_id, flight_id=None):
     """Insert a flight or update only an entry belonging to its owner."""
-    parameters = [values[field] or None for field in ROUTE_FIELDS + FLIGHT_DETAILS]
+    parameters = {field: values[field] or None for field in ROUTE_FIELDS + FLIGHT_DETAILS}
+    parameters.update(user_id=user_id, flight_id=flight_id)
     connection = db.get_connection()
     with connection:
         if flight_id is None:
             cursor = connection.execute("""INSERT INTO flights
                 (departure_date, departure_code, arrival_code, airline, flight_number,
                  aircraft, seat, cabin_id, purpose_id, user_id)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", parameters + [user_id])
+                VALUES (:departure_date, :departure_code, :arrival_code, :airline, :flight_number,
+                        :aircraft, :seat, :cabin_id, :purpose_id, :user_id)""", parameters)
             flight_id = cursor.lastrowid
         else:
-            cursor = connection.execute("""UPDATE flights SET departure_date = ?,
-                departure_code = ?, arrival_code = ?, airline = ?, flight_number = ?,
-                aircraft = ?, seat = ?, cabin_id = ?, purpose_id = ?
-                WHERE id = ? AND user_id = ?""", parameters + [flight_id, user_id])
+            cursor = connection.execute("""UPDATE flights SET departure_date = :departure_date,
+                departure_code = :departure_code, arrival_code = :arrival_code, airline = :airline,
+                flight_number = :flight_number, aircraft = :aircraft, seat = :seat,
+                cabin_id = :cabin_id, purpose_id = :purpose_id
+                WHERE id = :flight_id AND user_id = :user_id""", parameters)
             if not cursor.rowcount:
                 return None
         reviews.save(connection, flight_id, values)
@@ -198,6 +201,18 @@ def list_flights(page, filters, user_id=None):
 def delete(flight_id, user_id):
     """Delete only the owner's entry."""
     db.execute("DELETE FROM flights WHERE id = ? AND user_id = ?", [flight_id, user_id])
+
+
+def profile_statistics(user_id, year):
+    """Summarize the traveller’s full diary independently of history filters."""
+    return {
+        "total": count_flights({}, user_id),
+        "year": year,
+        "this_year": flights_in_year(user_id, year),
+        "airports": airport_count(user_id),
+        "top_airports": top_airports(user_id),
+        "ratings": rating_statistics(user_id),
+    }
 
 
 def flights_in_year(user_id, year):

@@ -265,8 +265,8 @@ def find_filter_airport(draft):
 def flight_listing(profile=None):
     """Render Explore or a traveller's flight history."""
     user_id = profile["id"] if profile is not None else None
-    draft, errors = flights.search_filters(request.args)
-    filters = draft
+    applied_filters, errors = flights.search_filters(request.args)
+    draft = applied_filters
     focus = None
     picked = {}
     if "find" in request.args:
@@ -274,37 +274,32 @@ def flight_listing(profile=None):
     if "applied_page" in request.args:
         # Keep submitted searches bookmarkable without the finder's hidden fields.
         return redirect(flight_list_url(**(draft or {"filter": "1"})))
-    page_value = request.args.get("page", "1")
     pending = session.get("airport_return")
     if pending and pending["target"] == request.full_path.rstrip("?"):
         session.pop("airport_return")
         draft, picked, focus = pending["draft"], pending["picked"], pending["field"]
     try:
-        page = int(page_value)
+        page = int(request.args.get("page", "1"))
     except ValueError:
         abort(404)
     if not 1 <= page <= MAX_LIST_PAGE:
         abort(404)
-    filters_open = bool(filters or draft or focus or request.args.get("filter") == "1")
-    entries, total = ([], 0) if errors else flights.list_flights(page, filters, user_id)
+    filters_open = bool(applied_filters or draft or focus
+                        or request.args.get("filter") == "1")
+    entries, total = ([], 0) if errors else flights.list_flights(page, applied_filters, user_id)
     if page > 1 and not entries and not errors:
         abort(404)
-    statistics = {}
-    if profile is not None:
-        year = date.today().year
-        statistics = {"total": flights.count_flights({}, user_id),
-                      "this_year": flights.flights_in_year(user_id, year),
-                      "ratings": flights.rating_statistics(user_id),
-                      "airports": flights.airport_count(user_id),
-                      "top_airports": flights.top_airports(user_id), "year": year}
+    statistics = flights.profile_statistics(user_id, date.today().year) if profile else {}
+    back_url = flight_list_url(page=page if page > 1 else None, **applied_filters)
+    labels = applied_filter_labels(applied_filters) if not errors else []
     return render_template("profile.html" if profile is not None else "index.html",
                            entries=entries, page=page, profile=profile, statistics=statistics,
                            pagination=flight_pagination(page, total),
-                           back_url=flight_list_url(page=page if page > 1 else None, **filters),
-                           return_params=list_return_params(page, filters, profile),
-                           filters=filters, draft=draft, errors=errors,
+                           back_url=back_url,
+                           return_params=list_return_params(page, applied_filters, profile),
+                           filters=applied_filters, draft=draft, errors=errors,
                            filters_open=filters_open, picked=picked, focus=focus,
-                           applied_filters=applied_filter_labels(filters) if not errors else []), (
+                           applied_filters=labels), (
                                400 if errors else 200)
 
 

@@ -1,9 +1,7 @@
 """Account flows against an isolated SQLite database."""
 
 from datetime import timedelta
-from pathlib import Path
 import sqlite3
-from tempfile import TemporaryDirectory
 import time
 import unittest
 from unittest.mock import patch
@@ -13,6 +11,7 @@ from werkzeug.security import check_password_hash
 
 from html_helpers import Page, csrf_token
 
+from database_helpers import temporary_database
 from app import app
 import db
 import users
@@ -24,18 +23,7 @@ class AccountCase(unittest.TestCase):
     password = "a long test passphrase"
 
     def setUp(self):
-        # unittest closes this context after each test, including on failure.
-        # pylint: disable-next=consider-using-with
-        self.directory = self.enterContext(TemporaryDirectory())
-        configuration = patch.dict(
-            app.config,
-            TESTING=True,
-            SECRET_KEY="test-only-secret",
-            DATABASE=str(Path(self.directory) / "test.db"),
-        )
-        self.enterContext(configuration)
-        with app.app_context():
-            db.init_db()
+        self.enterContext(temporary_database())
         self.client = app.test_client()
 
     def post_form(self, path, data=None):
