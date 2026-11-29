@@ -273,6 +273,8 @@ def flight_listing(profile=None):
         return find_filter_airport(draft)
     if "applied_page" in request.args:
         # Keep submitted searches bookmarkable without the finder's hidden fields.
+        if errors:
+            return redirect(flight_list_url(_anchor="filter-errors", **draft))
         return redirect(flight_list_url(**(draft or {"filter": "1"})))
     page_value = request.args.get("page", "1")
     pending = session.get("airport_return")

@@ -501,7 +501,7 @@ class FlightsTest(unittest.TestCase):
         path = self.create()
         for route in ("/", "/travellers/Traveller"):
             for key, value in (("from", "H"), ("to", "12A"), ("flight_number", "AY 123"),
-                               ("airline", "x" * 101)):
+                               ("airline", "x" * 101), ("year", "20"), ("airport", "XX")):
                 with self.subTest(route=route, key=key):
                     filters = {"from": "HEL", "airline": "Finnair", key: value}
                     response = self.client.get(route, query_string=filters)
@@ -509,10 +509,21 @@ class FlightsTest(unittest.TestCase):
                     page = Page(response)
                     self.assertEqual({k: page.values[k] for k in filters}, filters)
                     html = response.get_data(as_text=True)
+                    target = key if key in ("from", "to") else f"filter-{key}"
+                    self.assertIn("#" + target, page.links)
+                    self.assertIn(f'id="{target}"', html)
                     self.assertIn(f'aria-describedby="error-{key}"', html)
                     self.assertIn(route, page.links)
                     self.assertNotIn(path, page.links)
+            submitted = self.client.get(route, query_string={"applied_page": "1", "year": "20",
+                                                             "from": "XX"})
+            self.assertEqual(urlsplit(submitted.location).fragment, "filter-errors")
+            invalid = self.client.get(submitted.location)
+            self.assertIn(b'id="filter-errors" tabindex="-1" autofocus', invalid.data)
+            self.assertIn("#from", Page(invalid).links)
+            self.assertIn("#filter-year", Page(invalid).links)
             blank = self.client.get(route, query_string={"from": " "})
+            self.assertNotIn(b'id="filter-errors"', blank.data)
             self.assertIn(path, flight_paths(Page(blank).links))
 
     def test_filtered_pagination_preserves_scope_and_filters(self):
