@@ -29,7 +29,7 @@ INSERT OR IGNORE INTO categories (id, kind, name) VALUES
     (7, 'purpose', 'Other');
 
 CREATE TABLE IF NOT EXISTS flights (
-    id INTEGER PRIMARY KEY,
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL REFERENCES users,
     departure_date TEXT NOT NULL,
     departure_code TEXT NOT NULL CHECK (length(departure_code) = 3),
@@ -56,7 +56,7 @@ CREATE TABLE IF NOT EXISTS flight_reviews (
 );
 
 CREATE TABLE IF NOT EXISTS comments (
-    id INTEGER PRIMARY KEY,
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     flight_id INTEGER NOT NULL REFERENCES flights ON DELETE CASCADE,
     user_id INTEGER NOT NULL REFERENCES users,
     body TEXT NOT NULL CHECK (length(body) BETWEEN 1 AND 2000),
