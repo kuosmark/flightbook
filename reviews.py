@@ -21,12 +21,15 @@ def save(connection, flight_id, values):
     if not any(values[field] for field in FIELDS):
         connection.execute("DELETE FROM flight_reviews WHERE flight_id = ?", [flight_id])
         return
-    ratings = [int(values[field]) if values[field] else None for field in RATING_FIELDS]
+    parameters = {key: int(values[key]) if values[key] else None for key in RATING_FIELDS}
+    parameters.update(flight_id=flight_id, review=values["review"] or None)
     connection.execute("""INSERT INTO flight_reviews
         (flight_id, overall_rating, seat_rating, service_rating, food_rating,
-         entertainment_rating, wifi_rating, review) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         entertainment_rating, wifi_rating, review)
+        VALUES (:flight_id, :overall_rating, :seat_rating, :service_rating, :food_rating,
+                :entertainment_rating, :wifi_rating, :review)
         ON CONFLICT(flight_id) DO UPDATE SET overall_rating = excluded.overall_rating,
         seat_rating = excluded.seat_rating, service_rating = excluded.service_rating,
         food_rating = excluded.food_rating, entertainment_rating = excluded.entertainment_rating,
         wifi_rating = excluded.wifi_rating, review = excluded.review""",
-                       [flight_id] + ratings + [values["review"] or None])
+                       parameters)

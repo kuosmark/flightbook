@@ -1,13 +1,11 @@
 """Flight review persistence, validation, and authorization integration tests."""
 
-from pathlib import Path
 import sqlite3
-from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
 
 from html_helpers import Page
 
+from database_helpers import temporary_database
 from app import app
 import db
 import flights
@@ -18,13 +16,8 @@ class ReviewsTest(unittest.TestCase):
     """Exercise reviews through the real flight form and isolated SQLite database."""
 
     def setUp(self):
-        # unittest owns cleanup even when a test fails.
-        # pylint: disable-next=consider-using-with
-        directory = self.enterContext(TemporaryDirectory())
-        self.enterContext(patch.dict(app.config, TESTING=True, SECRET_KEY="test-key",
-                                     DATABASE=str(Path(directory) / "test.db")))
+        self.enterContext(temporary_database())
         with app.app_context():
-            db.init_db()
             self.owner = users.create_user("Reviewer", "long test password")
             self.other = users.create_user("Other", "long test password")
         self.client = app.test_client()

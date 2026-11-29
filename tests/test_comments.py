@@ -1,13 +1,11 @@
 """Public flight comments, validation, and author/moderator authorization."""
 
 from datetime import datetime, timezone
-from pathlib import Path
-from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 from html_helpers import Page, csrf_token
+from database_helpers import temporary_database
 from app import app
 import db
 import flights
@@ -18,13 +16,8 @@ class CommentCase(unittest.TestCase):
     """Exercise comment requests against a real isolated SQLite diary."""
 
     def setUp(self):
-        # unittest owns cleanup even if an assertion fails.
-        # pylint: disable-next=consider-using-with
-        directory = self.enterContext(TemporaryDirectory())
-        self.enterContext(patch.dict(app.config, TESTING=True, SECRET_KEY="comment-tests",
-                                     DATABASE=str(Path(directory) / "test.db")))
+        self.enterContext(temporary_database())
         with app.app_context():
-            db.init_db()
             self.owner = users.create_user("FlightOwner", "a long test password")
             self.author = users.create_user("CommentAuthor", "a long test password")
             self.other = users.create_user("OtherTraveller", "a long test password")

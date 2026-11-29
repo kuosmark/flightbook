@@ -1,14 +1,13 @@
 """Flight CRUD, ownership, reference data, and pagination integration tests."""
 
 from datetime import date, timedelta
-from pathlib import Path
-from tempfile import TemporaryDirectory
 import unittest
 from urllib.parse import parse_qs, urlsplit
 from unittest.mock import patch
 
 from html_helpers import Page, csrf_token
 
+from database_helpers import temporary_database
 from app import app
 import db
 import flights
@@ -42,13 +41,8 @@ class FlightsTest(unittest.TestCase):
     """Exercise flight requests against an isolated database."""
 
     def setUp(self):
-        # unittest owns cleanup even if setup or an assertion fails.
-        # pylint: disable-next=consider-using-with
-        directory = self.enterContext(TemporaryDirectory())
-        self.enterContext(patch.dict(app.config, TESTING=True, SECRET_KEY="test-only",
-                                     DATABASE=str(Path(directory) / "test.db")))
+        self.enterContext(temporary_database())
         with app.app_context():
-            db.init_db()
             self.owner = users.create_user("Traveller", "a long test password")
             self.other = users.create_user("Another", "a long test password")
         self.client = app.test_client()

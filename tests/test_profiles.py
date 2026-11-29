@@ -1,15 +1,12 @@
 """Public traveller profiles, statistics, and history navigation."""
 
 from datetime import date
-from pathlib import Path
-from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
 
 from html_helpers import Page
+from database_helpers import temporary_database
 from app import app
-import db
 import flights
 import users
 
@@ -18,13 +15,8 @@ class ProfilesTest(unittest.TestCase):
     """Use real queries and requests against an isolated diary."""
 
     def setUp(self):
-        # unittest owns the temporary database and configuration cleanup.
-        # pylint: disable-next=consider-using-with
-        directory = self.enterContext(TemporaryDirectory())
-        self.enterContext(patch.dict(app.config, TESTING=True, SECRET_KEY="profile-tests",
-                                     DATABASE=str(Path(directory) / "test.db")))
+        self.enterContext(temporary_database())
         with app.app_context():
-            db.init_db()
             self.owner = users.create_user("Traveller", "a long test password")
             self.other = users.create_user("OtherTraveller", "a long test password")
         self.client = app.test_client()
