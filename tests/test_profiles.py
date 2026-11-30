@@ -64,6 +64,7 @@ class ProfilesTest(unittest.TestCase):
         for path in ("/", self.path, "/travellers/OtherTraveller"):
             response = self.client.get(path)
             self.assertEqual(response.data.count(b">Add flight</a>"), 1)
+            self.assertIn(b">Explore</a>", response.data)
             self.assertIn(b">My profile</a>", response.data)
             self.assertNotIn(b">My flights</a>", response.data)
             self.assertEqual(response.data.count(b'aria-current="page"'),
@@ -74,7 +75,9 @@ class ProfilesTest(unittest.TestCase):
         self.assertNotIn(b">Add flight</a>", guest.data)
         self.assertNotIn(b">Explore</a>", guest.data)
         self.assertIn("/login?next=/flights/new", Page(guest).links)
-        self.assertIn(b">Explore</a>", app.test_client().get(self.path).data)
+        guest_client = app.test_client()
+        for path in ("/register", "/login", self.path):
+            self.assertNotIn(b">Explore</a>", guest_client.get(path).data)
 
     def test_statistics_count_flights_airports_and_rated_sample(self):
         """Count each airport once per flight and omit unrated flights from the mean."""
