@@ -34,8 +34,10 @@
 <p class="empty-state">No flights match these filters.</p>
 {% elif not errors %}
 <div class="empty-state">
-  <h2>No flights yet</h2>
-  {% if not g.user and not profile %}<p>Log in to add a flight.</p>{% endif %}
+  <h2>{{ "No flights yet" if profile else "No flights shared yet" }}</h2>
+  {% if not profile and not g.user %}
+    <p><a href="{{ url_for('login', next=url_for('new_flight')) }}">Log in</a> to add a flight.</p>
+  {% endif %}
 </div>
 {% endif %}
 {% include "flight_pagination.html" %}

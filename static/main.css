@@ -93,8 +93,8 @@ h2 {
 }
 
 .empty-state {
-  padding: 3rem 1.25rem 2.5rem;
-  text-align: center;
+  margin: 0;
+  padding-block: 3.5rem 2.5rem;
 }
 
 .empty-state h2 {
@@ -111,17 +111,13 @@ h3 {
 
 .empty-state p {
   max-width: 34rem;
-  margin: 0.5rem auto;
+  margin: 0.5rem 0;
   color: var(--muted);
 }
 
 @media (max-width: 30rem) {
   .page-width {
     width: calc(100% - 2rem);
-  }
-
-  .empty-state {
-    padding-inline: 0;
   }
 }
 
@@ -179,9 +175,12 @@ h3 {
   text-underline-offset: 0.25rem;
 }
 
+header.page-width {
+  border-bottom: 1px solid var(--line);
+}
+
 .main-nav {
   gap: 2rem;
-  border-bottom: 1px solid var(--line);
 }
 
 .main-nav a {
