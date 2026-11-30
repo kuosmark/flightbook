@@ -3,7 +3,7 @@
 {% block content %}
 <section class="flight-editor">
   <h1>Find {{ label }} airport</h1>
-  <form method="{{ request.method|lower }}" class="account-form">
+  <form method="{{ request.method|lower }}" class="form-stack">
     {% if request.method == 'POST' %}
       <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
     {% endif %}

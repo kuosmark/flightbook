@@ -1,0 +1,7 @@
+{% macro delete_actions(label, cancel_url) %}
+<form method="post" class="form-actions">
+  <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
+  <button class="button" type="submit">{{ label }}</button>
+  <a href="{{ cancel_url }}">Cancel</a>
+</form>
+{% endmacro %}

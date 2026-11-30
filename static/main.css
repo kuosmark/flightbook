@@ -246,16 +246,28 @@ header.page-width {
   }
 }
 
+.account,
+.flight-editor,
+.flight-section {
+  margin-block: 3rem;
+}
+
+.account,
+.flight-editor {
+  margin-inline: auto;
+}
+
 .account {
-  margin: 3rem auto;
   max-width: 30rem;
 }
 
-.account h1 {
+.account h1,
+.flight-editor h1,
+.flight-section h1 {
   font-size: clamp(2.5rem, 7vw, 3.5rem);
 }
 
-.account-form {
+.form-stack {
   display: grid;
   gap: 1.5rem;
   margin-block: 2rem;
@@ -273,17 +285,21 @@ header.page-width {
   margin: 0 0 0.5rem;
 }
 
-.form-field input + .field-hint {
+.form-field :is(input, textarea) + .field-hint {
   margin-top: 0.5rem;
 }
 
-.form-field input {
+.form-field input,
+.form-field select,
+.form-field textarea {
+  display: block;
+  min-width: 0;
   background: #fff;
   border: 1px solid var(--muted);
-  border-radius: 0.25rem;
+  border-radius: 0.4rem;
   color: var(--ink);
   font: inherit;
-  padding: 0.65rem;
+  padding: 0.75rem;
   width: 100%;
 }
 
@@ -310,35 +326,8 @@ header.page-width {
   padding-left: 1rem;
 }
 
-.form-field select {
-  background: #fff;
-  border: 1px solid var(--muted);
-  border-radius: 0.4rem;
-  color: var(--ink);
-  font: inherit;
-  padding: 0.75rem;
-  width: 100%;
-}
-
-.flight-editor,
-.flight-section {
-  margin-block: 3rem;
-}
-
 .flight-editor {
-  margin-inline: auto;
   max-width: 44rem;
-}
-
-.flight-editor h1,
-.flight-section h1 {
-  font-size: clamp(2.5rem, 7vw, 3.5rem);
-}
-
-.flight-editor input:not([type='radio']) {
-  border-radius: 0.4rem;
-  min-width: 0;
-  padding: 0.75rem;
 }
 
 .flight-editor input[type='date'] {
@@ -666,16 +655,9 @@ a.button {
   margin-top: 1rem;
 }
 
-.flight-review-editor textarea,
-.comment-form textarea {
-  background: #fff;
-  border: 1px solid var(--line);
-  border-radius: 0.4rem;
-  color: var(--ink);
-  font: inherit;
-  padding: 0.75rem;
+.form-field textarea {
+  border-color: var(--line);
   resize: vertical;
-  width: 100%;
 }
 
 .rating-display {
@@ -802,10 +784,7 @@ a.button {
 }
 
 .comment-form {
-  display: grid;
-  gap: 1.5rem;
   justify-items: start;
-  margin-top: 2rem;
   max-width: 44rem;
 }
 
