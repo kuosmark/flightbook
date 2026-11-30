@@ -18,7 +18,7 @@
 <section class="flight-editor">
   <p class="field-hint">{{ title }} · Step {{ 2 if details else 1 }} of 2</p>
   <h1>{{ 'Flight details' if details else 'Route and date' }}</h1>
-  <form method="post" class="account-form">
+  <form method="post" class="form-stack">
     <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
     {% for key, value in hidden_fields.items() %}
       <input type="hidden" name="{{ key }}" value="{{ value }}">

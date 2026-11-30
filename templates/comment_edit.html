@@ -3,7 +3,7 @@
 {% block content %}
 <section class="flight-editor">
   <h1>Edit comment</h1>
-  <form class="comment-form" method="post">
+  <form class="form-stack comment-form" method="post">
     <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
     {% include "comment_fields.html" %}
     <div class="form-actions">

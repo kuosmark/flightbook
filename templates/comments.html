@@ -27,7 +27,7 @@
     <p class="field-hint comment-empty">No comments yet.</p>
   {% endif %}
   {% if g.user %}
-    <form class="comment-form" method="post"
+    <form class="form-stack comment-form" method="post"
           action="{{ url_for('add_comment', flight_id=flight.id, **return_params) }}">
       <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
       {% with body=comment_body, error=comment_error %}

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "delete_actions.html" import delete_actions with context %}
 {% block title %}Delete comment · Flightbook{% endblock %}
 {% block content %}
 <section class="flight-editor">
@@ -6,10 +7,6 @@
   <p class="comment-meta">{{ comment.username }}</p>
   <p class="comment-body review-text">{{ comment.body }}</p>
   <p>This cannot be undone.</p>
-  <form method="post" class="form-actions">
-    <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
-    <button class="button" type="submit">Delete comment</button>
-    <a href="{{ detail_url }}">Cancel</a>
-  </form>
+  {{ delete_actions("Delete comment", detail_url) }}
 </section>
 {% endblock %}
