@@ -72,7 +72,9 @@ class ProfilesTest(unittest.TestCase):
         self.assertIn(b'id="profile-heading">Traveller</h1>', self.client.get(self.path).data)
         guest = app.test_client().get("/")
         self.assertNotIn(b">Add flight</a>", guest.data)
-        self.assertIn(b">Explore</a>", guest.data)
+        self.assertNotIn(b">Explore</a>", guest.data)
+        self.assertIn("/login?next=/flights/new", Page(guest).links)
+        self.assertIn(b">Explore</a>", app.test_client().get(self.path).data)
 
     def test_statistics_count_flights_airports_and_rated_sample(self):
         """Count each airport once per flight and omit unrated flights from the mean."""
@@ -166,7 +168,7 @@ class ProfilesTest(unittest.TestCase):
         self.assertNotIn(b"Flight statistics", response.data)
         self.assertNotIn(b"Average rating", response.data)
         self.assertNotIn(b"Filter flights", response.data)
-        self.assertNotIn(b"Log in to add a flight", response.data)
+        self.assertNotIn("/login?next=/flights/new", Page(response).links)
         self.add()
         self.assertIn(b"No rated flights", self.client.get(self.path).data)
         filtered = self.client.get(self.path + "?airline=Nonexistent")

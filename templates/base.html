@@ -25,14 +25,16 @@
           {% endif %}
         </div>
       </div>
-      <nav class="main-nav" aria-label="Main navigation">
-        <a href="{{ url_for('index') }}"
-           {% if request.endpoint == 'index' %}aria-current="page"{% endif %}>Explore</a>
-        {% if g.user %}
-          <a href="{{ url_for('traveller_profile', username=g.user.username) }}"
-             {% if profile and profile.id == g.user.id %}aria-current="page"{% endif %}>My profile</a>
-        {% endif %}
-      </nav>
+      {% if g.user or request.endpoint != 'index' %}
+        <nav class="main-nav" aria-label="Main navigation">
+          <a href="{{ url_for('index') }}"
+             {% if request.endpoint == 'index' %}aria-current="page"{% endif %}>Explore</a>
+          {% if g.user %}
+            <a href="{{ url_for('traveller_profile', username=g.user.username) }}"
+               {% if profile and profile.id == g.user.id %}aria-current="page"{% endif %}>My profile</a>
+          {% endif %}
+        </nav>
+      {% endif %}
     </header>
     <main id="main-content" class="page-width" tabindex="-1">
       {% block content %}{% endblock %}

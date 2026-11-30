@@ -84,7 +84,8 @@ class FlightsTest(unittest.TestCase):
         for route in ("/", "/travellers/Traveller"):
             for query in ("", "?filter=1"):
                 page = self.client.get(route + query)
-                self.assertIn(b"No flights yet", page.data)
+                heading = b"No flights shared yet" if route == "/" else b"No flights yet"
+                self.assertIn(heading, page.data)
                 self.assertNotIn(b"Filter flights", page.data)
         self.sign_in(self.other)
         self.create(airline="Finnair")
@@ -240,7 +241,7 @@ class FlightsTest(unittest.TestCase):
             self.assertEqual(result.location, "/")
             returned = self.client.get(result.location)
             self.assertIn(b"Flight deleted.", returned.data)
-        self.assertIn(b"No flights yet", returned.data)
+        self.assertIn(b"No flights shared yet", returned.data)
 
     def test_delete_newly_saved_flight_returns_to_own_profile(self):
         """A detail page opened after creation has no originating list."""
