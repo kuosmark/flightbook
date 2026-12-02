@@ -17,7 +17,7 @@ import db
 import users
 
 
-REGISTRATION_NOTICE = "Account created. You’re signed in."
+REGISTRATION_NOTICE = "Account created. You’re logged in."
 
 
 class AccountCase(unittest.TestCase):
@@ -65,6 +65,8 @@ class AccountsTest(AccountCase):
         page = self.client.get("/").get_data(as_text=True)
         self.assertIn('/travellers/Markus', page)
         self.assertIn("Log out", page)
+        self.assertLess(page.index("</nav>"), page.index(REGISTRATION_NOTICE))
+        self.assertLess(page.index(REGISTRATION_NOTICE), page.index("Explore flights</h1>"))
         self.assertEqual(page.count(REGISTRATION_NOTICE), 1)
         self.assertNotIn(REGISTRATION_NOTICE, self.client.get("/").get_data(as_text=True))
 
@@ -267,7 +269,10 @@ class AccountRecoveryTest(AccountCase):
             "username": "Traveller", "password": self.password, "confirmation": self.password},
             follow_redirects=True)
         self.assertEqual(response.request.path, "/flights/new")
-        self.assertEqual(response.get_data(as_text=True).count(REGISTRATION_NOTICE), 1)
+        page = response.get_data(as_text=True)
+        self.assertLess(page.index("</nav>"), page.index(REGISTRATION_NOTICE))
+        self.assertLess(page.index(REGISTRATION_NOTICE), page.index("Route and date</h1>"))
+        self.assertEqual(page.count(REGISTRATION_NOTICE), 1)
         refreshed = self.client.get("/flights/new")
         self.assertNotIn(REGISTRATION_NOTICE, refreshed.get_data(as_text=True))
 

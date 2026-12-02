@@ -35,9 +35,7 @@
       {% endif %}
     </header>
     <main id="main-content" class="page-width" tabindex="-1">
-      {% with notice_category="registration" %}
-        {% include "notice.html" %}
-      {% endwith %}
+      {% include "registration_notice.html" %}
       {% block content %}{% endblock %}
     </main>
   </body>
