@@ -507,12 +507,14 @@ def delete_comment(comment_id):
 
 
 def flight_form(entry=None):
-    """Share creation and editing validation and rendering."""
+    """Open the route step or validate the route before continuing to details."""
     require_login()
     return_params = flight_return_params(entry["username"]) if entry else {}
-    values = {field: str(entry[field] or "") if entry else "" for field in flights.FIELDS}
     if request.method == "POST":
         values = flights.form_values(request.form)
+    else:
+        values = {field: str(entry[field] or "") if entry else "" for field in flights.FIELDS}
+
     picked = {}
     if "find" in request.form:
         picker, picked = airport_picker(
@@ -521,25 +523,36 @@ def flight_form(entry=None):
             return picker
         action = "route"
     else:
-        action = request.form.get("action", "details" if entry is not None
-                                  and request.method == "GET" else "route")
-    if action not in ("route", "continue", "details", "save"):
+        default_action = "details" if entry is not None and request.method == "GET" else "route"
+        action = request.form.get("action", default_action)
+
+    if action == "route":
+        return render_flight_form(entry, return_params, values, {}, details=False, picked=picked)
+    if action not in ("continue", "details", "save"):
         abort(400)
-    names = (flights.airport_names((values["departure_code"], values["arrival_code"]))
-             if action != "route" else {})
-    errors = flights.route_errors(values, names) if action != "route" else {}
-    details = action != "route" and not errors
-    cabins = flights.choices("cabin") if details else []
-    purposes = flights.choices("purpose") if details else []
-    if details and action == "save":
+
+    names = flights.airport_names((values["departure_code"], values["arrival_code"]))
+    errors = flights.route_errors(values, names)
+    if errors:
+        return render_flight_form(entry, return_params, values, errors,
+                                  details=False, picked=picked)
+    return flight_details_step(entry, return_params, values, names, save=action == "save")
+
+
+def flight_details_step(entry, return_params, values, names, *, save):
+    """Show details for a validated route, or validate the details and save."""
+    cabins = flights.choices("cabin")
+    purposes = flights.choices("purpose")
+    errors = {}
+    if save:
         errors = flights.detail_errors(values, cabins, purposes) | reviews.errors(values)
         if not errors:
             flight_id = flights.save(values, g.user["id"], entry["id"] if entry else None)
             if flight_id is None:
                 abort(404)
             return redirect(saved_flight_url(flight_id, return_params))
-    return render_flight_form(entry, return_params, values, errors, details=details,
-                              names=names, picked=picked, cabins=cabins, purposes=purposes)
+    return render_flight_form(entry, return_params, values, errors, details=True,
+                              names=names, cabins=cabins, purposes=purposes)
 
 
 def render_flight_form(entry, return_params, values, errors, *, details, **field_context):
