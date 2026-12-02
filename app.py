@@ -146,6 +146,7 @@ def register():
                 error = "That username is already taken."
             else:
                 start_session(user_id)
+                flash("Account created. You’re logged in.", "registration")
                 return redirect(next_url or url_for("index"))
     return render_template("register.html", username=username, error=error, next_url=next_url), (
         400 if error else 200)
@@ -537,22 +538,28 @@ def flight_form(entry=None):
             if flight_id is None:
                 abort(404)
             return redirect(saved_flight_url(flight_id, return_params))
+    return render_flight_form(entry, return_params, values, errors, details=details,
+                              names=names, picked=picked, cabins=cabins, purposes=purposes)
+
+
+def render_flight_form(entry, return_params, values, errors, *, details, **field_context):
+    """Render the current editor step with its cancel link and the other step's values."""
     hidden_keys = flights.ROUTE_FIELDS if details else flights.DETAIL_FIELDS
     hidden_fields = {key: values[key] for key in hidden_keys}
     if entry:
         cancel_url = url_for("flight_detail", flight_id=entry["id"], **return_params)
     else:
         cancel_url = safe_return_url() or url_for("traveller_profile", username=g.user["username"])
-    return render_template("flight_form.html", hidden_fields=hidden_fields, values=values,
-                           errors=errors, names=names, cancel_url=cancel_url, back_url=cancel_url,
-                           details=details, editing=entry is not None, cabins=cabins,
-                           purposes=purposes, rating_fields=reviews.RATING_FIELDS,
-                           detail_fields=flights.DETAIL_FIELDS,
-                           show_rating_details=any(values[key] or key in errors
-                                                   for key in reviews.RATING_FIELDS[1:]),
-                           earliest_departure=flights.EARLIEST_DEPARTURE,
-                           today=date.today().isoformat(), picked=picked), (
-                               400 if errors else 200)
+    page = render_template(
+        "flight_form.html", values=values, errors=errors, details=details,
+        hidden_fields=hidden_fields, cancel_url=cancel_url, back_url=cancel_url,
+        editing=entry is not None, rating_fields=reviews.RATING_FIELDS,
+        detail_fields=flights.DETAIL_FIELDS,
+        show_rating_details=any(values[key] or key in errors for key in reviews.RATING_FIELDS[1:]),
+        earliest_departure=flights.EARLIEST_DEPARTURE, today=date.today().isoformat(),
+        **field_context,
+    )
+    return page, 400 if errors else 200
 
 
 @app.route("/flights/new", methods=["GET", "POST"])

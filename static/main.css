@@ -320,6 +320,20 @@ header.page-width {
   padding-inline-start: 0.75rem;
 }
 
+.registration-notice {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin-block: 1.5rem;
+  padding: 0.5rem 1rem;
+  border-radius: 0.25rem;
+  background: #e8eee7;
+}
+
+.registration-notice + section {
+  margin-block-start: 1.5rem;
+}
+
 .form-error {
   border-left: 3px solid var(--accent);
   color: var(--accent);

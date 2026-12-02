@@ -1,3 +1,3 @@
-{% for message in get_flashed_messages() %}
+{% for message in get_flashed_messages(category_filter=["message"]) %}
   <p class="notice" role="status">{{ message }}</p>
 {% endfor %}
