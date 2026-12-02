@@ -146,6 +146,7 @@ def register():
                 error = "That username is already taken."
             else:
                 start_session(user_id)
+                flash("Account created. You’re signed in.", "registration")
                 return redirect(next_url or url_for("index"))
     return render_template("register.html", username=username, error=error, next_url=next_url), (
         400 if error else 200)

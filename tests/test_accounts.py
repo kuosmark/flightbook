@@ -17,6 +17,9 @@ import db
 import users
 
 
+REGISTRATION_NOTICE = "Account created. You’re signed in."
+
+
 class AccountCase(unittest.TestCase):
     """Exercise real routes, sessions, queries, and password hashes."""
 
@@ -62,6 +65,8 @@ class AccountsTest(AccountCase):
         page = self.client.get("/").get_data(as_text=True)
         self.assertIn('/travellers/Markus', page)
         self.assertIn("Log out", page)
+        self.assertEqual(page.count(REGISTRATION_NOTICE), 1)
+        self.assertNotIn(REGISTRATION_NOTICE, self.client.get("/").get_data(as_text=True))
 
     def test_case_insensitive_uniqueness_is_enforced_by_database(self):
         """Both direct inserts and registration reject a case-only duplicate."""
@@ -73,6 +78,7 @@ class AccountsTest(AccountCase):
         response = self.register("MARKUS")
         self.assertEqual(response.status_code, 400)
         self.assertIn("already taken", response.get_data(as_text=True))
+        self.assertNotIn(REGISTRATION_NOTICE, response.get_data(as_text=True))
         with app.app_context():
             self.assertEqual(db.query("SELECT COUNT(*) AS count FROM users")[0]["count"], 1)
 
@@ -251,6 +257,19 @@ class AccountRecoveryTest(AccountCase):
         response = self.client.post(action, data=form.values | {
             "username": "Markus", "password": self.password, "confirmation": self.password})
         self.assertEqual(response.location, target)
+
+    def test_registration_notice_on_new_flight(self):
+        """Show confirmation once when registration resumes the Add flight flow."""
+        login_page = Page(self.client.get("/flights/new", follow_redirects=True))
+        register_url = next(link for link in login_page.links if link.startswith("/register?"))
+        form = Page(self.client.get(register_url))
+        response = self.client.post(next(iter(form.csrf_tokens)), data=form.values | {
+            "username": "Traveller", "password": self.password, "confirmation": self.password},
+            follow_redirects=True)
+        self.assertEqual(response.request.path, "/flights/new")
+        self.assertEqual(response.get_data(as_text=True).count(REGISTRATION_NOTICE), 1)
+        refreshed = self.client.get("/flights/new")
+        self.assertNotIn(REGISTRATION_NOTICE, refreshed.get_data(as_text=True))
 
     def test_external_return_uses_homepage(self):
         """Account forms only redirect within Flightbook."""
