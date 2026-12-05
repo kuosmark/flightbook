@@ -457,6 +457,8 @@ def add_comment(flight_id):
     if error:
         return render_flight_detail(entry, submitted, error), 400
     comment_id = comments.create(flight_id, g.user["id"], body)
+    if comment_id is None:
+        abort(404)
     return redirect(url_for("flight_detail", flight_id=flight_id, _anchor=f"comment-{comment_id}",
                             **flight_return_params(entry["username"])))
 
