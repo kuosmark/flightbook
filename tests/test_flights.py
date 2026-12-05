@@ -434,6 +434,18 @@ class FlightsTest(unittest.TestCase):
                 self.assertGreater(len(buttons), 1)
                 self.assertTrue(buttons[1].startswith(f' value="{code}"'))
 
+    def test_picker_return_shows_current_airport_names(self):
+        """Show recognized endpoints after a pick or cancellation, even with a partial route."""
+        for action in ({"pick": "AMS"}, {"cancel_find": "1"}):
+            for departure in ("HEL", "ZZZ"):
+                with self.subTest(action=action, departure=departure):
+                    values = self.values | {"departure_code": departure, "find": "arrival_code"}
+                    page = self.post("/flights/new", values | action)
+                    self.assertEqual(page.status_code, 200)
+                    self.assertIn("AMS — Amsterdam Airport Schiphol".encode(), page.data)
+                    self.assertEqual("HEL — Helsinki".encode() in page.data, departure == "HEL")
+                    self.assertNotIn("ZZZ —".encode(), page.data)
+
     def test_route_review_keeps_draft_without_writing(self):
         """Find, choose, continue, and change route never write or discard entered details."""
         path = "/flights/new"
@@ -441,7 +453,7 @@ class FlightsTest(unittest.TestCase):
         lookup = draft | {"find": "departure_code", "q": "London"}
         cancelled = self.post(path, lookup | {"cancel_find": "1"})
         self.assertEqual(Page(cancelled).values["departure_code"], "HEL")
-        self.assertNotIn(b"Helsinki Vantaa Airport", cancelled.data)
+        self.assertIn(b"Helsinki Vantaa Airport", cancelled.data)
         options = self.post(path, lookup)
         self.assertIn(b"London Heathrow Airport (LHR)", options.data)
         self.assertIn(b"London Gatwick Airport (LGW)", options.data)

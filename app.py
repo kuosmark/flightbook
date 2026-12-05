@@ -181,20 +181,22 @@ def logout():
     return redirect(url_for("index"))
 
 
-def airport_picker(data, values, field_labels, context=None):
+def airport_picker(data, values, field_labels, context=None, *, show_route_names=False):
     """Resolve an explicit picker action without writing the draft or changing its scope."""
     field = data.get("find")
     if field not in field_labels:
         abort(400)
-    if "cancel_find" in data:
+    if "cancel_find" in data or "pick" in data:
+        selecting = "pick" in data and "cancel_find" not in data
+        if selecting:
+            values[field] = data["pick"]
+        if show_route_names or selecting:
+            names = flights.airport_names(tuple(values.get(key) for key in field_labels))
+            if selecting and values[field] not in names:
+                abort(400)
+            fields = field_labels if show_route_names else (field,)
+            return None, {key: names[values[key]] for key in fields if values.get(key) in names}
         return None, {}
-    if "pick" in data:
-        code = data["pick"]
-        names = flights.airport_names((code, code))
-        if code not in names:
-            abort(400)
-        values[field] = code
-        return None, {field: names[code]}
     query = data.get("q", "").strip()
     matches = flights.find_airports(query) if 2 <= len(query) <= 100 else []
     return render_template("airport_picker.html", field=field, label=field_labels[field],
@@ -523,7 +525,8 @@ def flight_form(entry=None):
     picked = {}
     if "find" in request.form:
         picker, picked = airport_picker(
-            request.form, values, {"departure_code": "departure", "arrival_code": "arrival"})
+            request.form, values, {"departure_code": "departure", "arrival_code": "arrival"},
+            show_route_names=True)
         if picker:
             return picker
         action = "route"
