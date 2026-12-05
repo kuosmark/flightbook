@@ -446,6 +446,29 @@ class FlightsTest(unittest.TestCase):
                     self.assertEqual("HEL — Helsinki".encode() in page.data, departure == "HEL")
                     self.assertNotIn("ZZZ —".encode(), page.data)
 
+    def test_route_errors_focus_first_invalid_field(self):
+        """Use visible form order when several route fields need attention."""
+        for field, changes in (
+            ("departure_code", dict.fromkeys(flights.ROUTE_FIELDS, "")),
+            ("arrival_code", {"arrival_code": "ZZZ", "departure_date": ""}),
+            ("departure_date", {"departure_date": ""}),
+        ):
+            with self.subTest(field=field):
+                response = self.post("/flights/new", self.values | changes | {"action": "continue"})
+                html = response.get_data(as_text=True)
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(html.count("autofocus"), 1)
+                self.assertRegex(html, f'<input id="{field}"[^>]*autofocus')
+
+    def test_invalid_flight_number_and_seat_show_examples(self):
+        """Give usable examples while preserving the submitted details."""
+        values = self.values | {"flight_number": "123", "seat": "ABC", "action": "save"}
+        response = self.post("/flights/new", values)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn(b"for example AY123.", response.data)
+        self.assertIn(b"for example 12A.", response.data)
+        self.assertEqual(Page(response).values["seat"], "ABC")
+
     def test_route_review_keeps_draft_without_writing(self):
         """Find, choose, continue, and change route never write or discard entered details."""
         path = "/flights/new"

@@ -1,9 +1,11 @@
+{% set focus_field = (('departure_code', 'arrival_code', 'departure_date') | select('in', errors) | first)
+                     if errors else request.form.get('find') %}
 <button type="submit" name="action" value="continue" hidden>Continue</button>
 <div class="form-grid">
   {% for key, label in [('departure_code', 'From'), ('arrival_code', 'To')] %}
     {{ airport_field(
       key, label, values[key], errors.get(key),
-      required=true, picked_name=picked.get(key), focus=request.form.get('find') == key
+      required=true, picked_name=picked.get(key), focus=focus_field == key
     ) }}
   {% endfor %}
 </div>
@@ -11,6 +13,7 @@
   <label for="departure_date">Departure date</label>
   <input id="departure_date" name="departure_date" type="date"
          value="{{ values.departure_date }}" min="{{ earliest_departure }}" max="{{ today }}" required
+         {% if focus_field == 'departure_date' %}autofocus{% endif %}
          {{ invalid('departure_date') }}>
   {{ feedback('departure_date') }}
 </div>

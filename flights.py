@@ -79,9 +79,9 @@ def detail_errors(values, cabins, purposes):
         if len(values[field]) > 100:
             errors[field] = "Use 100 characters or fewer."
     if values["flight_number"] and not FLIGHT_NUMBER.fullmatch(values["flight_number"]):
-        errors["flight_number"] = "Use a full flight number without spaces."
+        errors["flight_number"] = "Include the airline code and number, for example AY123."
     if values["seat"] and not re.fullmatch(r"[1-9][0-9]{0,2}[A-Z]", values["seat"]):
-        errors["seat"] = "Enter a row from 1 to 999 followed by one letter."
+        errors["seat"] = "Enter a row and seat letter, for example 12A."
     for field, options in (("cabin_id", cabins), ("purpose_id", purposes)):
         if values[field] and values[field] not in {str(row["id"]) for row in options}:
             errors[field] = "Select one of the listed options."
