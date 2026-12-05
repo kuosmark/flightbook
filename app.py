@@ -109,15 +109,16 @@ def start_session(user_id):
     session["csrf_token"] = secrets.token_hex(32)
 
 
-def registration_error(username, password, confirmation):
+def registration_errors(username, password, confirmation):
     """Validate the agreed account rules on the server."""
+    errors = {}
     if not re.fullmatch(r"[A-Za-z0-9_]{3,30}", username):
-        return "Use 3–30 letters (A–Z), numbers, or underscores for your username."
+        errors["username"] = "Use 3–30 letters (A–Z), numbers, or underscores for your username."
     if not 15 <= len(password) <= 128:
-        return "Use 15–128 characters for your password."
+        errors["password"] = "Use 15–128 characters for your password."
     if password != confirmation:
-        return "The passwords do not match."
-    return None
+        errors["confirmation"] = "The passwords do not match."
+    return errors
 
 
 @app.route("/")
@@ -133,23 +134,23 @@ def register():
     if g.user is not None:
         return redirect(next_url or url_for("index"))
     username = ""
-    error = None
+    errors = {}
     if request.method == "POST":
         username = request.form.get("username", "").strip()
         password = request.form.get("password", "")
         confirmation = request.form.get("confirmation", "")
-        error = registration_error(username, password, confirmation)
-        if error is None:
+        errors = registration_errors(username, password, confirmation)
+        if not errors:
             try:
                 user_id = users.create_user(username, password)
             except sqlite3.IntegrityError:
-                error = "That username is already taken."
+                errors["username"] = "That username is already taken."
             else:
                 start_session(user_id)
                 flash("Account created. You’re logged in.", "registration")
                 return redirect(next_url or url_for("index"))
-    return render_template("register.html", username=username, error=error, next_url=next_url), (
-        400 if error else 200)
+    return render_template("register.html", username=username, errors=errors, next_url=next_url), (
+        400 if errors else 200)
 
 
 @app.route("/login", methods=["GET", "POST"])

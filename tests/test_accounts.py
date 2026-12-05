@@ -79,7 +79,8 @@ class AccountsTest(AccountCase):
         self.post_form("/logout")
         response = self.register("MARKUS")
         self.assertEqual(response.status_code, 400)
-        self.assertIn("already taken", response.get_data(as_text=True))
+        self.assertIn('id="error-username">That username is already taken.',
+                      response.get_data(as_text=True))
         self.assertNotIn(REGISTRATION_NOTICE, response.get_data(as_text=True))
         with app.app_context():
             self.assertEqual(db.query("SELECT COUNT(*) AS count FROM users")[0]["count"], 1)
@@ -124,6 +125,22 @@ class AccountsTest(AccountCase):
             self.assertEqual(db.query("SELECT COUNT(*) AS count FROM users")[0]["count"], 0)
         response = self.post_form("/register")
         self.assertEqual(response.status_code, 400)
+
+    def test_registration_errors_describe_fields_and_focus_first(self):
+        """Connect each error to its input and focus only the earliest invalid field."""
+        for username, password, fields in (
+            ("!", "short", ("username", "password", "confirmation")),
+            ("Traveller", "short", ("password", "confirmation")),
+            ("Traveller", self.password, ("confirmation",)),
+        ):
+            with self.subTest(fields=fields):
+                html = self.register(username, password, "different").get_data(as_text=True)
+                self.assertEqual(html.count("autofocus"), 1)
+                self.assertRegex(html, f'<input id="register-{fields[0]}"[^>]*autofocus')
+                for field in fields:
+                    self.assertRegex(html, f'<input id="register-{field}"[^>]*aria-invalid="true"'
+                                           f'[^>]*aria-describedby="[^"]*error-{field}"')
+                    self.assertIn(f'id="error-{field}"', html)
 
     def test_registration_accepts_boundaries(self):
         """Accept both ends of the documented lengths, including spaces in passwords."""
