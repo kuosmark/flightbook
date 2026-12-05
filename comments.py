@@ -37,9 +37,12 @@ def body_error(body):
 
 
 def create(flight_id, user_id, body):
-    """Add a comment by the signed-in author."""
-    return db.execute("INSERT INTO comments (flight_id, user_id, body) VALUES (?, ?, ?)",
-                      [flight_id, user_id, body])
+    """Insert a comment if the flight still exists and return its ID."""
+    with db.get_connection() as connection:
+        cursor = connection.execute(
+            """INSERT INTO comments (flight_id, user_id, body)
+               SELECT id, ?, ? FROM flights WHERE id = ?""", [user_id, body, flight_id])
+        return cursor.lastrowid if cursor.rowcount else None
 
 
 def update(comment_id, user_id, body):
