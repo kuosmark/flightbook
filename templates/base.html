@@ -14,7 +14,9 @@
         <a class="wordmark" href="{{ url_for('index') }}" aria-label="Flightbook home">Flightbook<span aria-hidden="true">.</span></a>
         <div class="header-actions">
           {% if g.user %}
-            <a class="button" href="{{ url_for('new_flight', next=back_url|default(none)) }}">Add flight</a>
+            {% if request.endpoint != 'new_flight' %}
+              <a class="button" href="{{ url_for('new_flight', next=back_url|default(none)) }}">Add flight</a>
+            {% endif %}
             <form action="{{ url_for('logout') }}" method="post">
               <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
               <button class="link-button" type="submit">Log out</button>
