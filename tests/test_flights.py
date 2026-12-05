@@ -631,6 +631,20 @@ class FlightsTest(unittest.TestCase):
             self.assertEqual(self.client.get(route + "?find=other").status_code, 400)
         self.assertEqual(app.test_client().get("/my-flights?find=from&q=London").status_code, 302)
 
+    def test_filter_draft_only_appears_once(self):
+        """Reloading the list restores its applied airport after a picker return."""
+        self.create(arrival_code="LHR")
+        for route in ("/", "/travellers/Traveller"):
+            with self.subTest(route=route):
+                source = self.client.get(route, query_string={"to": "LHR"})
+                query = Page(source).values | {"find": "to", "pick": "AMS"}
+                returned = self.client.get(route, query_string=query)
+                self.assertEqual(returned.status_code, 303)
+                first = self.client.get(returned.location)
+                self.assertEqual(Page(first).values["to"], "AMS")
+                reloaded = self.client.get(returned.location)
+                self.assertEqual(Page(reloaded).values["to"], "LHR")
+
     def test_finder_preserves_unfiltered_page_with_an_incomplete_draft(self):
         """Page two remains visible while picking an airport with another field unfinished."""
         with app.app_context():

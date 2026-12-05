@@ -2,11 +2,13 @@
 
 from datetime import datetime, timezone
 import unittest
+from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 from html_helpers import Page, csrf_token
 from database_helpers import temporary_database
 from app import app
+import comments
 import db
 import flights
 import users
@@ -96,6 +98,19 @@ class CommentsTest(CommentCase):
         created = datetime.fromisoformat(row["created_at"]).replace(tzinfo=timezone.utc)
         self.assertLessEqual(before, created)
         self.assertLessEqual(created, datetime.now(timezone.utc))
+
+    def test_flight_deleted_while_posting_returns_not_found(self):
+        """Deletion between lookup and insertion leaves no comment behind."""
+        create = comments.create
+
+        def delete_then_create(flight_id, user_id, body):
+            flights.delete(flight_id, self.owner)
+            return create(flight_id, user_id, body)
+
+        with patch.object(comments, "create", side_effect=delete_then_create):
+            response = self.post(self.path + "/comments", body="Great flight.")
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(self.rows(), [])
 
     def test_create_validation_preserves_draft(self):
         """Blank and oversized submissions do not insert comments or discard text."""
