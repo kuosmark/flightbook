@@ -2,7 +2,7 @@
 
 Flightbook is a social flight diary built with Python, Flask, and SQLite for the University of Helsinki’s *Tietokannat ja web-ohjelmointi* course. Browse public flights and traveller profiles, or create an account to log, rate, and discuss flights.
 
-![Traveller profile showing 23 flights, the most-used airports, an average rating of 4.3 out of 5, and the first flight in the history](https://github.com/user-attachments/assets/a11e9285-63dc-4dbc-b6be-2f823abc2353)
+![Traveller profile showing flight statistics, most-used airports, and flight history](https://github.com/user-attachments/assets/a11e9285-63dc-4dbc-b6be-2f823abc2353)
 
 ## Run locally
 
