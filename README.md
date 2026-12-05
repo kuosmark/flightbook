@@ -2,6 +2,8 @@
 
 Flightbook is a social flight diary built with Python, Flask, and SQLite for the University of Helsinki’s *Tietokannat ja web-ohjelmointi* course. Browse public flights and traveller profiles, or create an account to log, rate, and discuss flights.
 
+![Traveller profile showing 23 flights, the most-used airports, an average rating of 4.3 out of 5, and the first flight in the history](https://github.com/user-attachments/assets/a11e9285-63dc-4dbc-b6be-2f823abc2353)
+
 ## Run locally
 
 You’ll need Git and Python 3.12. Clone the repository and enter the project directory.
@@ -50,9 +52,9 @@ Statistics cover the full diary regardless of the history filters. Each airport 
 
 Flightbook stores your diary in `flightbook.db` and its private session key in `instance/session.key`. If you set `FLIGHTBOOK_SECRET_KEY`, Flightbook uses that key instead.
 
-After updating an existing installation, run `python -m flask --app app init-db` with the virtual environment active. This creates missing tables and imports airport and category data while preserving your accounts, flights, and session key. Older entries with unlisted airports remain readable. To edit one, choose airports from the [bundled airport list](data/README.md).
+After updating Flightbook, activate your virtual environment and run `python -m flask --app app init-db`. This updates the database tables and reference data while preserving your accounts, diary, session key, and existing flight and comment links. Once upgraded, the database retires each flight or comment ID when its entry is deleted. IDs deleted before the upgrade may be reused because older versions kept no record of them.
 
-Run `init-db` after updating to preserve existing flight and comment links. From this upgrade onward, newly assigned IDs are never reused after deletion. Older versions did not record IDs that had already been deleted.
+Older entries with unlisted airports remain readable. To edit one, choose airports from the [bundled airport list](data/README.md).
 
 ## Development checks
 
