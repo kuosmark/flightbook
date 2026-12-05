@@ -263,24 +263,27 @@ def find_filter_airport(draft):
     return return_to_search(previous, draft, picked)
 
 
+def restore_filter_draft(filters):
+    """Use the airport picker's draft once, on the list it came from."""
+    pending = session.get("airport_return")
+    if pending and pending["target"] == request.full_path.rstrip("?"):
+        session.pop("airport_return")
+        return pending["draft"], pending["picked"], pending["field"]
+    return filters.copy(), {}, None
+
+
 def flight_listing(profile=None):
     """Render Explore or a traveller's flight history."""
     user_id = profile["id"] if profile is not None else None
     applied_filters, errors = flights.search_filters(request.args)
-    draft = applied_filters
-    focus = None
-    picked = {}
     if "find" in request.args:
-        return find_filter_airport(draft)
+        return find_filter_airport(applied_filters)
     if "applied_page" in request.args:
         # Keep submitted searches bookmarkable without the finder's hidden fields.
         if errors:
-            return redirect(flight_list_url(_anchor="filter-errors", **draft))
-        return redirect(flight_list_url(**(draft or {"filter": "1"})))
-    pending = session.get("airport_return")
-    if pending and pending["target"] == request.full_path.rstrip("?"):
-        session.pop("airport_return")
-        draft, picked, focus = pending["draft"], pending["picked"], pending["field"]
+            return redirect(flight_list_url(_anchor="filter-errors", **applied_filters))
+        return redirect(flight_list_url(**(applied_filters or {"filter": "1"})))
+    draft, picked, focus = restore_filter_draft(applied_filters)
     try:
         page = int(request.args.get("page", "1"))
     except ValueError:
