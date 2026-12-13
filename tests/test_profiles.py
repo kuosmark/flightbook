@@ -2,6 +2,7 @@
 
 from datetime import date
 import unittest
+from unittest.mock import call, patch
 from urllib.parse import parse_qs, urlparse
 
 from html_helpers import Page
@@ -181,6 +182,31 @@ class ProfilesTest(unittest.TestCase):
             summary = flights.rating_statistics(self.owner)
             self.assertIsNone(summary["average_rating"])
             self.assertEqual(summary["rated_flights"], 0)
+
+    @patch.object(flights, "PAGE_SIZE", 1)
+    def test_unfiltered_history_reuses_the_page_total(self):
+        """Only the first page needs to count the full two-page diary."""
+        self.add()
+        self.add()
+        for page, expected_counts in ((1, 1), (2, 0)):
+            with self.subTest(page=page):
+                with patch.object(flights, "count_flights", wraps=flights.count_flights) as count:
+                    response = self.client.get(self.path, query_string={"page": page})
+                self.assertEqual(response.status_code, 200)
+                self.assertRegex(response.get_data(as_text=True),
+                                 r"<dt>Total flights</dt>\s*<dd>2</dd>")
+                self.assertEqual(count.call_args_list.count(call({}, self.owner)), expected_counts)
+
+    def test_filtered_history_keeps_the_full_diary_total(self):
+        """One match or a validation error leaves the full flight count intact."""
+        self.add()
+        self.add(departure_code="LHR")
+        for origin, status in (("HEL", 200), ("INVALID", 400)):
+            with self.subTest(origin=origin):
+                response = self.client.get(self.path, query_string={"from": origin})
+                self.assertEqual(response.status_code, status)
+                self.assertRegex(response.get_data(as_text=True),
+                                 r"<dt>Total flights</dt>\s*<dd>2</dd>")
 
     def test_history_scope_pagination_filters_and_back_link(self):
         """Every history link keeps the selected traveller and applied filters."""

@@ -298,7 +298,10 @@ def flight_listing(profile=None):
     entries, total = ([], 0) if errors else flights.list_flights(page, applied_filters, user_id)
     if page > 1 and not entries and not errors:
         abort(404)
-    statistics = flights.profile_statistics(user_id, date.today().year) if profile else {}
+    statistics = {}
+    if profile is not None:
+        diary_total = None if applied_filters or errors else total
+        statistics = flights.profile_statistics(user_id, date.today().year, diary_total)
     back_url = flight_list_url(page=page if page > 1 else None, **applied_filters)
     labels = applied_filter_labels(applied_filters) if not errors else []
     return render_template("profile.html" if profile is not None else "index.html",
