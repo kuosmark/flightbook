@@ -170,6 +170,21 @@ class CommentsTest(CommentCase):
         self.assertEqual(urlsplit(response.location).path, self.path)
         self.assertEqual(self.rows(), [before | {"body": "Updated\ncomment"}])
 
+    def test_comment_deleted_during_edit_returns_not_found(self):
+        """The flight owner can remove a comment after the author starts saving it."""
+        comment_id = self.add()
+        update = comments.update
+
+        def delete_then_update(comment_id, user_id, body):
+            comments.delete(comment_id, self.owner)
+            return update(comment_id, user_id, body)
+
+        with patch.object(comments, "update", side_effect=delete_then_update):
+            response = self.post(f"/comments/{comment_id}/edit", body="Updated")
+        self.assertEqual(response.status_code, 404)
+        self.assertIn(b"Page not found", response.data)
+        self.assertEqual(self.rows(), [])
+
     def test_discussion_actions_keep_history_and_page(self):
         """Rendered comment actions retain the traveller, filter and page on every return."""
         with app.app_context():

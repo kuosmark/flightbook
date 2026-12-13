@@ -403,7 +403,8 @@ def edit_comment(comment_id):
         normalized = comments.form_body(body)
         error = comments.body_error(normalized)
         if error is None:
-            comments.update(comment_id, g.user["id"], normalized)
+            if not comments.update(comment_id, g.user["id"], normalized):
+                abort(404)
             return redirect(detail_url)
     return render_template("comment_edit.html", detail_url=detail_url, body=body, error=error), (
         400 if error else 200)
