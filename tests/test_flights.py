@@ -687,6 +687,24 @@ class FlightsTest(unittest.TestCase):
             self.assertEqual(self.client.get(route + "?find=other").status_code, 400)
         self.assertEqual(app.test_client().get("/my-flights?find=from&q=London").status_code, 302)
 
+    def test_filter_picker_keeps_both_airport_names(self):
+        """Show recognized draft airports without applying them to the list."""
+        original = self.create(arrival_code="LHR")
+        for route in ("/", "/travellers/Traveller"):
+            first = self.client.get(route, query_string={"find": "from", "pick": "HEL"},
+                                    follow_redirects=True)
+            draft = Page(first).values | {"find": "to"}
+            for action in ({"pick": "AMS"}, {"to": "AMS", "cancel_find": "1"}):
+                result = self.client.get(route, query_string=draft | action, follow_redirects=True)
+                self.assertIn(b'<details class="flight-filters" open>', result.data)
+                self.assertIn("HEL — Helsinki".encode(), result.data)
+                self.assertIn("AMS — Amsterdam".encode(), result.data)
+                self.assertIn(original, flight_paths(Page(result).links))
+            partial = self.client.get(route, query_string=draft | {"from": "H", "pick": "AMS"},
+                                      follow_redirects=True)
+            self.assertNotIn("HEL — Helsinki".encode(), partial.data)
+            self.assertIn("AMS — Amsterdam".encode(), partial.data)
+
     def test_filter_draft_only_appears_once(self):
         """Reloading the list restores its applied airport after a picker return."""
         self.create(arrival_code="LHR")
