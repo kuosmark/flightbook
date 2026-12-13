@@ -96,11 +96,13 @@ class FlightsTest(unittest.TestCase):
         for route in ("/", "/travellers/Traveller"):
             page = self.client.get(route + "?airline=Missing")
             self.assertIn(b"No flights match these filters.", page.data)
-            self.assertIn(b"Filter flights", page.data)
+            self.assertIn(b'<details class="flight-filters" open>', page.data)
             self.assertIn("Clear", page.get_data(as_text=True))
             invalid = self.client.get(route + "?from=INVALID")
             self.assertEqual(invalid.status_code, 400)
-            self.assertIn(b"Filter flights", invalid.data)
+            self.assertIn(b'<details class="flight-filters" open>', invalid.data)
+            opened = self.client.get(route + "?filter=1")
+            self.assertIn(b'<details class="flight-filters" open>', opened.data)
 
     def test_flight_deleted_during_edit_returns_not_found(self):
         """An edit cannot redirect to a flight removed after the ownership check."""
@@ -610,6 +612,11 @@ class FlightsTest(unittest.TestCase):
             for page_number, batch in ((1, expected[:20]), (2, expected[20:])):
                 with self.subTest(route=route, page=page_number):
                     self.assertEqual(response.status_code, 200)
+                    self.assertIn(b'<details class="flight-filters">', response.data)
+                    summary = response.data.split(b"</details>", 1)[1]
+                    self.assertIn(b"Flight number: AY123", summary)
+                    self.assertIn(b">Clear</a>", summary)
+                    self.assertEqual(response.data.count(b">Clear</a>"), 1)
                     links = Page(response).links
                     self.assertEqual(flight_paths(links),
                                      [f"/flights/{entry}" for entry in batch])
@@ -624,8 +631,8 @@ class FlightsTest(unittest.TestCase):
                     self.assertEqual(parse_qs(paging[0].query), params)
                     if page_number == 1:
                         response = self.client.get(paging[0].geturl())
-        guest = app.test_client()
-        self.assertEqual(guest.get("/my-flights", query_string=filters).status_code, 302)
+        self.assertEqual(
+            app.test_client().get("/my-flights", query_string=filters).status_code, 302)
 
     def test_finder_edits_only_the_draft_until_search(self):
         """Changing airports must not apply any draft fields, even the airline."""

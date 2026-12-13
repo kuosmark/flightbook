@@ -49,7 +49,7 @@
 
     <div class="form-actions">
       <button class="button" type="submit">Search</button>
-      {% if filters or draft %}
+      {% if not applied_filters and (filters or draft) %}
         <a href="{{ flight_list_url() }}">Clear</a>
       {% endif %}
     </div>
@@ -57,10 +57,12 @@
 </details>
 {% if applied_filters %}
   <p class="applied-route">
-    <strong>Showing:</strong>
-    {% for label, value in applied_filters %}
-      {{ label }}: {{ value }}{{ ' ·' if not loop.last }}
-    {% endfor %}
+    <span>
+      {% for label, value in applied_filters %}
+        {{ label }}: {{ value }}{{ ' ·' if not loop.last }}
+      {% endfor %}
+    </span>
+    <a href="{{ flight_list_url() }}">Clear</a>
   </p>
 {% elif draft and not errors %}
   <p class="applied-route">Showing all {% if profile %}{{ profile.username }}’s{% else %}public{% endif %} flights.</p>

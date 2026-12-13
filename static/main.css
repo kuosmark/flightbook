@@ -448,7 +448,13 @@ a.button {
   grid-column: 1 / -1;
 }
 
-.applied-route,
+.applied-route {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  overflow-wrap: anywhere;
+}
+
 .flight-back {
   overflow-wrap: anywhere;
 }
