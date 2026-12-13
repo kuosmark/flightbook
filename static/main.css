@@ -367,13 +367,8 @@ header.page-width {
   background-position: right 0.9rem center;
   background-repeat: no-repeat;
   background-size: 1rem 1rem;
-  border-color: var(--line);
   cursor: pointer;
   padding-right: 2.75rem;
-}
-
-.flight-editor select:hover {
-  border-color: var(--muted);
 }
 
 .form-grid {
@@ -448,7 +443,13 @@ a.button {
   grid-column: 1 / -1;
 }
 
-.applied-route,
+.applied-route {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  overflow-wrap: anywhere;
+}
+
 .flight-back {
   overflow-wrap: anywhere;
 }
@@ -675,7 +676,6 @@ a.button {
 }
 
 .form-field textarea {
-  border-color: var(--line);
   resize: vertical;
 }
 

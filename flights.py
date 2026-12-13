@@ -23,12 +23,16 @@ def choices(kind):
 
 def find_airports(query):
     """Find airports by exact code or by literal city and name matches."""
+    query = query.strip()
+    text = db.airport_search_text(query)
+    if not text:
+        return []
     return db.query("""SELECT iata_code, name, municipality, iso_country FROM airports
-        WHERE iata_code = upper(:query) OR instr(casefold(name), casefold(:query))
-            OR instr(casefold(coalesce(municipality, '')), casefold(:query))
+        WHERE iata_code = upper(:query) OR instr(airport_search_text(name), :text)
+            OR instr(airport_search_text(coalesce(municipality, '')), :text)
         ORDER BY (iata_code = upper(:query)) DESC,
-            (casefold(coalesce(municipality, '')) = casefold(:query)) DESC, name, iata_code
-        LIMIT :limit""", {"query": query.strip(), "limit": AIRPORT_RESULT_LIMIT + 1})
+            (airport_search_text(coalesce(municipality, '')) = :text) DESC, name, iata_code
+        LIMIT :limit""", {"query": query, "text": text, "limit": AIRPORT_RESULT_LIMIT + 1})
 
 
 def airport_names(codes):

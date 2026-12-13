@@ -96,11 +96,24 @@ class FlightsTest(unittest.TestCase):
         for route in ("/", "/travellers/Traveller"):
             page = self.client.get(route + "?airline=Missing")
             self.assertIn(b"No flights match these filters.", page.data)
-            self.assertIn(b"Filter flights", page.data)
+            self.assertIn(b'<details class="flight-filters" open>', page.data)
             self.assertIn("Clear", page.get_data(as_text=True))
             invalid = self.client.get(route + "?from=INVALID")
             self.assertEqual(invalid.status_code, 400)
-            self.assertIn(b"Filter flights", invalid.data)
+            self.assertIn(b'<details class="flight-filters" open>', invalid.data)
+            opened = self.client.get(route + "?filter=1")
+            self.assertIn(b'<details class="flight-filters" open>', opened.data)
+
+    def test_route_link_names_distinguish_repeated_flights(self):
+        """Include dates on both lists and identify travellers on Explore."""
+        self.create()
+        with app.app_context():
+            flights.save(self.values | {"departure_date": "2025-01-16"}, self.other)
+        explore = self.client.get("/").get_data(as_text=True)
+        self.assertIn('aria-label="HEL → AMS, 15 Jan 2025, by Traveller"', explore)
+        self.assertIn('aria-label="HEL → AMS, 16 Jan 2025, by Another"', explore)
+        profile = self.client.get("/travellers/Traveller").get_data(as_text=True)
+        self.assertIn('aria-label="HEL → AMS, 15 Jan 2025"', profile)
 
     def test_flight_deleted_during_edit_returns_not_found(self):
         """An edit cannot redirect to a flight removed after the ownership check."""
@@ -434,6 +447,19 @@ class FlightsTest(unittest.TestCase):
                 self.assertGreater(len(buttons), 1)
                 self.assertTrue(buttons[1].startswith(f' value="{code}"'))
 
+    def test_finder_ignores_accents_in_cities_and_airport_names(self):
+        """Find either spelling and keep the original airport name in the results."""
+        for plain, accented, result in (
+            ("Malaga", "Málaga", "Málaga-Costa del Sol Airport (AGP)"),
+            ("Dusseldorf", "Düsseldorf", "Düsseldorf Airport (DUS)"),
+            ("Koln", "Köln", "Cologne Bonn Airport (CGN)"),
+            ("Vaclav", "Václav", "Václav Havel Airport Prague (PRG)"),
+        ):
+            for query in (plain, accented):
+                with self.subTest(query=query):
+                    response = self.post("/flights/new", {"find": "departure_code", "q": query})
+                    self.assertIn(result, response.get_data(as_text=True))
+
     def test_picker_return_shows_current_airport_names(self):
         """Show recognized endpoints after a pick or cancellation, even with a partial route."""
         for action in ({"pick": "AMS"}, {"cancel_find": "1"}):
@@ -554,6 +580,7 @@ class FlightsTest(unittest.TestCase):
             ({"from": "zzz"}, [unknown]),
             ({"flight_number": " ay123 "}, [elsewhere, target]),
             ({"airline": " éro%_ "}, [reverse, target]),
+            ({"airline": "ero%_"}, []),
             ({"airline": "' OR 1=1 --"}, []),
             ({"from": "hel", "to": "ams", "airline": "air", "flight_number": "ay123"}, [target]),
         ]:
@@ -610,6 +637,11 @@ class FlightsTest(unittest.TestCase):
             for page_number, batch in ((1, expected[:20]), (2, expected[20:])):
                 with self.subTest(route=route, page=page_number):
                     self.assertEqual(response.status_code, 200)
+                    self.assertIn(b'<details class="flight-filters">', response.data)
+                    summary = response.data.split(b"</details>", 1)[1]
+                    self.assertIn(b"Flight number: AY123", summary)
+                    self.assertIn(b">Clear</a>", summary)
+                    self.assertEqual(response.data.count(b">Clear</a>"), 1)
                     links = Page(response).links
                     self.assertEqual(flight_paths(links),
                                      [f"/flights/{entry}" for entry in batch])
@@ -624,8 +656,8 @@ class FlightsTest(unittest.TestCase):
                     self.assertEqual(parse_qs(paging[0].query), params)
                     if page_number == 1:
                         response = self.client.get(paging[0].geturl())
-        guest = app.test_client()
-        self.assertEqual(guest.get("/my-flights", query_string=filters).status_code, 302)
+        self.assertEqual(
+            app.test_client().get("/my-flights", query_string=filters).status_code, 302)
 
     def test_finder_edits_only_the_draft_until_search(self):
         """Changing airports must not apply any draft fields, even the airline."""
@@ -665,6 +697,24 @@ class FlightsTest(unittest.TestCase):
             self.assertNotIn(old, flight_paths(Page(submitted).links))
             self.assertEqual(self.client.get(route + "?find=other").status_code, 400)
         self.assertEqual(app.test_client().get("/my-flights?find=from&q=London").status_code, 302)
+
+    def test_filter_picker_keeps_both_airport_names(self):
+        """Show recognized draft airports without applying them to the list."""
+        original = self.create(arrival_code="LHR")
+        for route in ("/", "/travellers/Traveller"):
+            first = self.client.get(route, query_string={"find": "from", "pick": "HEL"},
+                                    follow_redirects=True)
+            draft = Page(first).values | {"find": "to"}
+            for action in ({"pick": "AMS"}, {"to": "AMS", "cancel_find": "1"}):
+                result = self.client.get(route, query_string=draft | action, follow_redirects=True)
+                self.assertIn(b'<details class="flight-filters" open>', result.data)
+                self.assertIn("HEL — Helsinki".encode(), result.data)
+                self.assertIn("AMS — Amsterdam".encode(), result.data)
+                self.assertIn(original, flight_paths(Page(result).links))
+            partial = self.client.get(route, query_string=draft | {"from": "H", "pick": "AMS"},
+                                      follow_redirects=True)
+            self.assertNotIn("HEL — Helsinki".encode(), partial.data)
+            self.assertIn("AMS — Amsterdam".encode(), partial.data)
 
     def test_filter_draft_only_appears_once(self):
         """Reloading the list restores its applied airport after a picker return."""

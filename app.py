@@ -183,22 +183,19 @@ def logout():
     return redirect(url_for("index"))
 
 
-def airport_picker(data, values, field_labels, context=None, *, show_route_names=False):
+def airport_picker(data, values, field_labels, context=None):
     """Resolve an explicit picker action without writing the draft or changing its scope."""
     field = data.get("find")
     if field not in field_labels:
         abort(400)
     if "cancel_find" in data or "pick" in data:
-        selecting = "pick" in data and "cancel_find" not in data
+        selecting = "cancel_find" not in data
         if selecting:
             values[field] = data["pick"]
-        if show_route_names or selecting:
-            names = flights.airport_names(tuple(values.get(key) for key in field_labels))
-            if selecting and values[field] not in names:
-                abort(400)
-            fields = field_labels if show_route_names else (field,)
-            return None, {key: names[values[key]] for key in fields if values.get(key) in names}
-        return None, {}
+        names = flights.airport_names(tuple(values.get(key) for key in field_labels))
+        if selecting and values[field] not in names:
+            abort(400)
+        return None, {key: names[values[key]] for key in field_labels if values.get(key) in names}
     query = data.get("q", "").strip()
     matches = flights.find_airports(query) if 2 <= len(query) <= 100 else []
     return render_template("airport_picker.html", field=field, label=field_labels[field],
@@ -262,11 +259,11 @@ def flight_listing(profile=None):
         abort(404)
     if not 1 <= page <= navigation.MAX_LIST_PAGE:
         abort(404)
-    filters_open = bool(applied_filters or draft or focus
-                        or request.args.get("filter") == "1")
     entries, total = ([], 0) if errors else flights.list_flights(page, applied_filters, user_id)
     if page > 1 and not entries and not errors:
         abort(404)
+    filters_open = bool(errors or focus or (applied_filters and not entries)
+                        or request.args.get("filter") == "1")
     statistics = {}
     if profile is not None:
         diary_total = None if applied_filters or errors else total
@@ -437,8 +434,7 @@ def flight_form(entry=None):
     picked = {}
     if "find" in request.form:
         picker, picked = airport_picker(
-            request.form, values, {"departure_code": "departure", "arrival_code": "arrival"},
-            show_route_names=True)
+            request.form, values, {"departure_code": "departure", "arrival_code": "arrival"})
         if picker:
             return picker
         action = "route"

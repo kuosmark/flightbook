@@ -135,7 +135,9 @@ class ProfilesTest(unittest.TestCase):
         self.assertIn(year_link, profile.links)
 
         def listed(path):
-            return {urlparse(link).path for link in Page(self.client.get(path)).links
+            response = self.client.get(path)
+            self.assertIn(b'<details class="flight-filters">', response.data)
+            return {urlparse(link).path for link in Page(response).links
                     if link.startswith("/flights/")}
 
         self.assertEqual(listed(airport_link), {f"/flights/{i}" for i in (first, last, older)})

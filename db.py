@@ -3,16 +3,26 @@
 from contextlib import closing
 import csv
 import sqlite3
+import unicodedata
 
 from flask import current_app, g
+
+
+def airport_search_text(value):
+    """Ignore case and accents when matching cities and airport names."""
+    if value.isascii():
+        return value.casefold()
+    text = unicodedata.normalize("NFD", value.casefold())
+    return "".join(char for char in text if not unicodedata.combining(char))
 
 
 def get_connection():
     """Reuse one connection for the current application context."""
     if "db" not in g:
         g.db = sqlite3.connect(current_app.config["DATABASE"])
-        # SQLite's built-in lower() only handles ASCII; airport names can be international.
+        # SQLite's built-in lower() only handles ASCII.
         g.db.create_function("casefold", 1, str.casefold, deterministic=True)
+        g.db.create_function("airport_search_text", 1, airport_search_text, deterministic=True)
         g.db.row_factory = sqlite3.Row
         g.db.execute("PRAGMA foreign_keys = ON")
     return g.db
