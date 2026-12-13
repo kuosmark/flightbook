@@ -13,12 +13,12 @@ import db
 import comments
 from session_key import load_key
 import users
+import flight_navigation as navigation
 import flights
 import reviews
 
 # SQLite stores integers as signed 64-bit values.
 SQLITE_MAX_INTEGER = 2**63 - 1
-MAX_LIST_PAGE = 1_000_000
 
 app = Flask(__name__)
 app.config.update(
@@ -31,6 +31,7 @@ app.config.update(
     MAX_CONTENT_LENGTH=128 * 1024,
 )
 app.teardown_appcontext(db.close_connection)
+app.add_template_global(navigation.flight_list_url)
 
 
 @app.cli.command("init-db")
@@ -213,21 +214,6 @@ def flight_date(value):
     return f"{day.day} {day:%b %Y}"
 
 
-def return_to_search(previous, draft, picked):
-    """Redirect to the applied list; carry unfinished fields for this return only."""
-    filters, _ = flights.search_filters(previous)
-    if previous.get("page", "1") != "1":
-        filters["page"] = previous["page"]
-    target = flight_list_url(_anchor=None, **(filters or {"filter": "1"}))
-    field = request.args["find"]
-    # Keep oversized search drafts out of the session cookie.
-    if sum(map(len, draft.values())) > 256:
-        abort(400)
-    session["airport_return"] = {"target": target, "draft": draft, "picked": picked,
-                                 "field": field}
-    return redirect(target + "#" + field, code=303)
-
-
 def applied_filter_labels(filters):
     """Describe the submitted filters in form order, resolving airport codes together."""
     endpoints = (filters.get("from"), filters.get("to"))
@@ -244,14 +230,6 @@ def applied_filter_labels(filters):
     return labels
 
 
-@app.template_global()
-def flight_list_url(**params):
-    """Keep profile list navigation at the history below the traveller's statistics."""
-    if request.endpoint == "traveller_profile":
-        params.setdefault("_anchor", "history-heading")
-    return url_for(request.endpoint, **(request.view_args or {}), **params)
-
-
 def find_filter_airport(draft):
     """Keep the applied search separate while choosing an airport for its draft."""
     previous = {key.removeprefix("applied_"): value for key, value in request.args.items()
@@ -263,16 +241,7 @@ def find_filter_airport(draft):
         request.args, draft, {"from": "departure", "to": "arrival"}, context)
     if picker:
         return picker
-    return return_to_search(previous, draft, picked)
-
-
-def restore_filter_draft(filters):
-    """Use the airport picker's draft once, on the list it came from."""
-    pending = session.get("airport_return")
-    if pending and pending["target"] == request.full_path.rstrip("?"):
-        session.pop("airport_return")
-        return pending["draft"], pending["picked"], pending["field"]
-    return filters.copy(), {}, None
+    return navigation.return_to_search(previous, draft, picked)
 
 
 def flight_listing(profile=None):
@@ -284,14 +253,14 @@ def flight_listing(profile=None):
     if "applied_page" in request.args:
         # Keep submitted searches bookmarkable without the finder's hidden fields.
         if errors:
-            return redirect(flight_list_url(_anchor="filter-errors", **applied_filters))
-        return redirect(flight_list_url(**(applied_filters or {"filter": "1"})))
-    draft, picked, focus = restore_filter_draft(applied_filters)
+            return redirect(navigation.flight_list_url(_anchor="filter-errors", **applied_filters))
+        return redirect(navigation.flight_list_url(**(applied_filters or {"filter": "1"})))
+    draft, picked, focus = navigation.restore_filter_draft(applied_filters)
     try:
         page = int(request.args.get("page", "1"))
     except ValueError:
         abort(404)
-    if not 1 <= page <= MAX_LIST_PAGE:
+    if not 1 <= page <= navigation.MAX_LIST_PAGE:
         abort(404)
     filters_open = bool(applied_filters or draft or focus
                         or request.args.get("filter") == "1")
@@ -302,25 +271,18 @@ def flight_listing(profile=None):
     if profile is not None:
         diary_total = None if applied_filters or errors else total
         statistics = flights.profile_statistics(user_id, date.today().year, diary_total)
-    back_url = flight_list_url(page=page if page > 1 else None, **applied_filters)
+    back_url = navigation.flight_list_url(page=page if page > 1 else None, **applied_filters)
     labels = applied_filter_labels(applied_filters) if not errors else []
     return render_template("profile.html" if profile is not None else "index.html",
                            entries=entries, page=page, profile=profile, statistics=statistics,
                            pagination=flight_pagination(page, total),
                            back_url=back_url,
-                           return_params=list_return_params(page, applied_filters, profile),
+                           return_params=navigation.list_return_params(
+                               page, applied_filters, profile),
                            filters=applied_filters, draft=draft, errors=errors,
                            filters_open=filters_open, picked=picked, focus=focus,
                            applied_filters=labels), (
                                400 if errors else 200)
-
-
-def list_return_params(page, filters, profile):
-    """Carry the list scope, page and filters when a traveller opens an entry."""
-    params = {"traveller": profile["username"]} if profile is not None else {"scope": "explore"}
-    if page > 1:
-        params["page"] = page
-    return params | filters
 
 
 def flight_pagination(page, total):
@@ -384,69 +346,14 @@ def flight_detail(flight_id):
     return render_flight_detail(find_flight(flight_id))
 
 
-def flight_return_params(owner):
-    """Carry only valid list parameters belonging to this flight's public or personal history."""
-    params = {}
-    if request.args.get("traveller", "").casefold() == owner.casefold() or (
-            request.args.get("scope") == "mine" and g.user and g.user["username"] == owner):
-        params["traveller"] = owner
-    elif request.args.get("scope") == "explore":
-        params["scope"] = "explore"
-    page = request.args.get("page", 1, type=int)
-    if 1 < page <= MAX_LIST_PAGE:
-        params["page"] = page
-    if request.args.get("back") == "list":
-        params["back"] = "list"
-    filters, errors = flights.search_filters(request.args)
-    return params | {key: value for key, value in filters.items() if key not in errors}
-
-
-def clamp_return_page(params, filters, owner_id):
-    """Keep a paginated return within the remaining matches after a flight changes."""
-    total = flights.count_flights(filters, owner_id)
-    last = (total + flights.PAGE_SIZE - 1) // flights.PAGE_SIZE
-    if last <= 1:
-        params.pop("page", None)
-    else:
-        params["page"] = min(params["page"], last)
-
-
-def origin_list_url(params, flight_id=None):
-    """Build a return to Explore or a profile, optionally pointing to a surviving row."""
-    args = params.copy()
-    traveller = args.pop("traveller", None)
-    args.pop("scope", None)
-    list_only = args.pop("back", None)
-    anchor = f"flight-{flight_id}" if flight_id and not list_only else None
-    if traveller:
-        return url_for("traveller_profile", username=traveller,
-                       _anchor=anchor or "history-heading", **args)
-    return url_for("index", _anchor=anchor, **args)
-
-
-def saved_flight_url(flight_id, return_params):
-    """Keep the originating list reachable when a changed flight moves off its page."""
-    if return_params:
-        filters, _ = flights.search_filters(return_params)
-        owner_id = g.user["id"] if "traveller" in return_params else None
-        page = return_params.get("page", 1)
-        entries, _ = flights.list_flights(page, filters, owner_id)
-        if not entries and page > 1:
-            clamp_return_page(return_params, filters, owner_id)
-        return_params.pop("back", None)
-        if not any(entry["id"] == flight_id for entry in entries):
-            return_params["back"] = "list"
-    return url_for("flight_detail", flight_id=flight_id, **return_params)
-
-
 def render_flight_detail(entry, comment_body="", comment_error=None):
     """Keep the flight and its discussion visible after invalid comment submissions."""
     flight_id = entry["id"]
-    return_params = flight_return_params(entry["username"])
+    return_params = navigation.flight_return_params(entry["username"])
     traveller = return_params.get("traveller")
     back_label = traveller + "’s flight history" if traveller else "Explore flights"
     return render_template("flight.html", flight=entry, rating_fields=reviews.RATING_FIELDS,
-                           back_url=origin_list_url(return_params, flight_id),
+                           back_url=navigation.origin_list_url(return_params, flight_id),
                            back_label=back_label, return_params=return_params,
                            comments=comments.list_comments(flight_id),
                            comment_body=comment_body, comment_error=comment_error)
@@ -466,7 +373,7 @@ def add_comment(flight_id):
     if comment_id is None:
         abort(404)
     return redirect(url_for("flight_detail", flight_id=flight_id, _anchor=f"comment-{comment_id}",
-                            **flight_return_params(entry["username"])))
+                            **navigation.flight_return_params(entry["username"])))
 
 
 def find_comment(comment_id, deleting=False):
@@ -488,7 +395,8 @@ def edit_comment(comment_id):
     """Let the author edit a comment without changing its original timestamp."""
     comment = find_comment(comment_id)
     detail_url = url_for("flight_detail", flight_id=comment["flight_id"],
-                         _anchor=f"comment-{comment_id}", **flight_return_params(comment["owner"]))
+                         _anchor=f"comment-{comment_id}",
+                         **navigation.flight_return_params(comment["owner"]))
     body = comment["body"]
     error = None
     if request.method == "POST":
@@ -506,7 +414,7 @@ def edit_comment(comment_id):
 def delete_comment(comment_id):
     """Confirm deletion by the comment author or flight owner."""
     comment = find_comment(comment_id, deleting=True)
-    return_params = flight_return_params(comment["owner"])
+    return_params = navigation.flight_return_params(comment["owner"])
     if request.method == "POST":
         comments.delete(comment_id, g.user["id"])
         flash("Comment deleted.")
@@ -520,7 +428,7 @@ def delete_comment(comment_id):
 def flight_form(entry=None):
     """Open the route step or validate the route before continuing to details."""
     require_login()
-    return_params = flight_return_params(entry["username"]) if entry else {}
+    return_params = navigation.flight_return_params(entry["username"]) if entry else {}
     if request.method == "POST":
         values = flights.form_values(request.form)
     else:
@@ -562,7 +470,7 @@ def flight_details_step(entry, return_params, values, names, *, save):
             flight_id = flights.save(values, g.user["id"], entry["id"] if entry else None)
             if flight_id is None:
                 abort(404)
-            return redirect(saved_flight_url(flight_id, return_params))
+            return redirect(navigation.saved_flight_url(flight_id, return_params))
     return render_flight_form(entry, return_params, values, errors, details=True,
                               names=names, cabins=cabins, purposes=purposes)
 
@@ -603,7 +511,7 @@ def edit_flight(flight_id):
 def delete_flight(flight_id):
     """Confirm deletion before accepting the protected POST."""
     entry = find_flight(flight_id, owner=True)
-    params = flight_return_params(entry["username"])
+    params = navigation.flight_return_params(entry["username"])
     if request.method == "POST":
         flights.delete(flight_id, g.user["id"])
         flash("Flight deleted.")
@@ -612,6 +520,6 @@ def delete_flight(flight_id):
         if "page" in params:
             filters, _ = flights.search_filters(params)
             owner_id = entry["user_id"] if "traveller" in params else None
-            clamp_return_page(params, filters, owner_id)
-        return redirect(origin_list_url(params))
+            navigation.clamp_return_page(params, filters, owner_id)
+        return redirect(navigation.origin_list_url(params))
     return render_template("delete_flight.html", flight=entry, return_params=params)
