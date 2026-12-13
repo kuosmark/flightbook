@@ -448,6 +448,11 @@ a.button {
   grid-column: 1 / -1;
 }
 
+.applied-route,
+.flight-back {
+  overflow-wrap: anywhere;
+}
+
 .result-count {
   margin-block: 0.75rem 0;
 }
