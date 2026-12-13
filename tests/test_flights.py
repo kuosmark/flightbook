@@ -436,6 +436,19 @@ class FlightsTest(unittest.TestCase):
                 self.assertGreater(len(buttons), 1)
                 self.assertTrue(buttons[1].startswith(f' value="{code}"'))
 
+    def test_finder_ignores_accents_in_cities_and_airport_names(self):
+        """Find either spelling and keep the original airport name in the results."""
+        for plain, accented, result in (
+            ("Malaga", "Málaga", "Málaga-Costa del Sol Airport (AGP)"),
+            ("Dusseldorf", "Düsseldorf", "Düsseldorf Airport (DUS)"),
+            ("Koln", "Köln", "Cologne Bonn Airport (CGN)"),
+            ("Vaclav", "Václav", "Václav Havel Airport Prague (PRG)"),
+        ):
+            for query in (plain, accented):
+                with self.subTest(query=query):
+                    response = self.post("/flights/new", {"find": "departure_code", "q": query})
+                    self.assertIn(result, response.get_data(as_text=True))
+
     def test_picker_return_shows_current_airport_names(self):
         """Show recognized endpoints after a pick or cancellation, even with a partial route."""
         for action in ({"pick": "AMS"}, {"cancel_find": "1"}):
@@ -556,6 +569,7 @@ class FlightsTest(unittest.TestCase):
             ({"from": "zzz"}, [unknown]),
             ({"flight_number": " ay123 "}, [elsewhere, target]),
             ({"airline": " éro%_ "}, [reverse, target]),
+            ({"airline": "ero%_"}, []),
             ({"airline": "' OR 1=1 --"}, []),
             ({"from": "hel", "to": "ams", "airline": "air", "flight_number": "ay123"}, [target]),
         ]:
