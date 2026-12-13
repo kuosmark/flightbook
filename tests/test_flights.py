@@ -104,6 +104,17 @@ class FlightsTest(unittest.TestCase):
             opened = self.client.get(route + "?filter=1")
             self.assertIn(b'<details class="flight-filters" open>', opened.data)
 
+    def test_route_link_names_distinguish_repeated_flights(self):
+        """Include dates on both lists and identify travellers on Explore."""
+        self.create()
+        with app.app_context():
+            flights.save(self.values | {"departure_date": "2025-01-16"}, self.other)
+        explore = self.client.get("/").get_data(as_text=True)
+        self.assertIn('aria-label="HEL → AMS, 15 Jan 2025, by Traveller"', explore)
+        self.assertIn('aria-label="HEL → AMS, 16 Jan 2025, by Another"', explore)
+        profile = self.client.get("/travellers/Traveller").get_data(as_text=True)
+        self.assertIn('aria-label="HEL → AMS, 15 Jan 2025"', profile)
+
     def test_flight_deleted_during_edit_returns_not_found(self):
         """An edit cannot redirect to a flight removed after the ownership check."""
         path = self.create()
