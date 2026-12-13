@@ -68,12 +68,12 @@ The [benchmark](benchmark.py) creates two temporary databases with the same 1,00
 
 Only one copy has the `flights_user_date` index. The script checks that both copies render identical profiles and show the correct first two pages of Traveller1’s history (20 flights per page, 100 in total).
 
-On 13 December 2026, the median time to generate the first page of `/travellers/Traveller1` fell by **85%** with the index (macOS on Apple silicon, Python 3.12.16, SQLite 3.55.0).
+On 13 December 2026, the median time to generate the first page of `/travellers/Traveller1` fell by **84%** with the index (macOS on Apple silicon, Python 3.12.16, SQLite 3.55.0).
 
 | Flight history | Median | Middle 50% of requests |
 | --- | ---: | ---: |
-| Without `flights_user_date` | 18.03 ms | 17.67–18.42 ms |
-| With `flights_user_date` | 2.72 ms | 2.61–2.90 ms |
+| Without `flights_user_date` | 16.74 ms | 16.64–17.05 ms |
+| With `flights_user_date` | 2.72 ms | 2.61–2.85 ms |
 
 After three warm-up requests per database, Flask’s test client made 20 timed requests to each, alternating which went first. Timings cover the flight list, profile statistics and HTML generation. They exclude data setup, network transfer and browser rendering.
 
@@ -94,4 +94,4 @@ Pylint 4.1.3 checks the application and tests. We suppress `too-many-public-meth
 
 Tests use temporary databases and leave your diary intact.
 
-On 13 December 2026, all 104 tests passed and Pylint reported no issues (10.00/10) with the repository settings.
+On 13 December 2026, all 106 tests passed and Pylint reported no issues (10.00/10) with the repository settings.

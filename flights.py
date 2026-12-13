@@ -217,10 +217,12 @@ def delete(flight_id, user_id):
     db.execute("DELETE FROM flights WHERE id = ? AND user_id = ?", [flight_id, user_id])
 
 
-def profile_statistics(user_id, year):
-    """Summarize the traveller’s full diary independently of history filters."""
+def profile_statistics(user_id, year, diary_total=None):
+    """Reuse the full diary total when the history already provides it."""
+    if diary_total is None:
+        diary_total = count_flights({}, user_id)
     return {
-        "total": count_flights({}, user_id),
+        "total": diary_total,
         "year": year,
         "this_year": flights_in_year(user_id, year),
         "airports": airport_count(user_id),
