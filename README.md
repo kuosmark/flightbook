@@ -90,6 +90,8 @@ python -m pylint --rcfile=pyproject.toml *.py tests
 python -m unittest discover -s tests -v
 ```
 
+Pylint 4.1.3 checks the application and tests. We suppress `too-many-public-methods` only for [`FlightsTest`](tests/test_flights.py#L38-L40) so each flight behavior can have its own test method.
+
 Tests use temporary databases and leave your diary intact.
 
 On 13 December 2026, all 104 tests passed and Pylint reported no issues (10.00/10) with the repository settings.
