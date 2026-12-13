@@ -35,18 +35,20 @@ python -m flask --app app init-db
 python -m flask --app app run --debug
 ```
 
-Open [Flightbook on localhost](http://127.0.0.1:5000). Your diary starts empty. Create an account and choose **Add flight**. Enter the route and departure date, then continue to add optional details or save the entry. **Find airport** searches the bundled airport list by city, name, or three-letter IATA code and works offline.
+Open [Flightbook on localhost](http://127.0.0.1:5000). Your diary starts empty. Create an account and choose **Add flight**. Enter the route and departure date, then continue to add optional details or save the entry.
+
+**Find airport** searches the bundled airport list offline by city, airport name, or three-letter IATA code. You can type `Malaga` to find Málaga or `Dusseldorf` to find Düsseldorf.
 
 Press Ctrl+C to stop the server. Next time, activate the virtual environment and run the last command again. If port 5000 is busy, append `--port 5001` and open [localhost on port 5001](http://127.0.0.1:5001).
 
 ## Using Flightbook
 
 - **Flight diary.** Record the airline, flight number, aircraft, seat, cabin class, and journey purpose. Add an overall rating, a written review of up to 5,000 characters, or expand **Rate individual aspects** to rate seat comfort, cabin service, food and drinks, entertainment, and Wi-Fi. Ratings use a 1–5 scale. Only the owner can edit or delete a flight.
-- **Explore and profiles.** Search by departure airport, arrival airport, airline, flight number, or year. Profile histories are ordered by departure date. Following a flight and returning to the list preserves the filters and page.
-- **Statistics.** Each profile shows total flights, distinct airports, flights this year, the three most-used airports, and the average overall rating with its sample size. Select an airport’s flight count for arrivals and departures there, or the current-year count for that year’s history.
+- **Explore and profiles.** Search by departure airport, arrival airport, airline, flight number, or year. Profile histories are ordered by departure date. Flightbook keeps your filters and page when you return from a flight, log in, or create an account.
+- **Statistics.** Once you log a flight, your profile shows total flights, distinct airports, flights this year, and up to three of your most-used airports. Select an airport’s count to see arrivals and departures there. The **Flights this year** count links to this year’s flights when it’s above zero.
 - **Comments.** Anyone can read a discussion. Sign in to post up to 2,000 characters. Authors can edit and delete their comments. Flight owners can also delete comments on their entries. Deleting a flight removes its discussion.
 
-Statistics cover the full diary regardless of the history filters. Each airport counts once per flight, with ties ordered by airport code. The average uses only rated flights. The current year follows the server’s calendar date.
+Statistics cover the full diary regardless of the history filters. Each airport counts once per flight, with ties ordered by airport code. **Average rating** uses only flights with an overall rating and shows how many are included. The current year follows the server’s calendar date.
 
 ## Local data and upgrades
 
@@ -94,4 +96,4 @@ Pylint 4.1.3 checks the application and tests. We suppress `too-many-public-meth
 
 Tests use temporary databases and leave your diary intact.
 
-On 13 December 2026, all 106 tests passed and Pylint reported no issues (10.00/10) with the repository settings.
+On 13 December 2026, all 115 tests passed and Pylint reported no issues (10.00/10) with the repository settings.
