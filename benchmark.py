@@ -28,13 +28,23 @@ WARMUPS = 3
 SAMPLES = 20
 
 
+class BenchmarkDate(date):
+    """Keep the profile's current year aligned with the generated flights."""
+
+    @classmethod
+    def today(cls):
+        """Return the last day in the benchmark's date range."""
+        return cls(2026, 12, 1)
+
+
 def flight_rows(rng):
     """Interleave diaries while giving each traveller the same number of flights."""
     owners = list(range(1, TRAVELLERS + 1)) * FLIGHTS_PER_TRAVELLER
     rng.shuffle(owners)
+    last_day = BenchmarkDate.today()
     for owner in owners:
         departure, arrival = rng.sample(AIRPORTS, 2)
-        day = date(2026, 12, 1) - timedelta(days=rng.randrange(3650))
+        day = last_day - timedelta(days=rng.randrange(3650))
         yield owner, day.isoformat(), departure, arrival
 
 
@@ -73,7 +83,9 @@ def check_profile(client, expected_ids):
             if response.status_code != 200 or ids != expected_ids[start:start + flights.PAGE_SIZE]:
                 raise RuntimeError(f"Unexpected flight history on {path}")
             pages.append(html)
-        history = next(sql for sql in statements if sql.startswith(flights.FLIGHT_SELECT))
+        history = next((sql for sql in statements if sql.startswith(flights.FLIGHT_SELECT)), None)
+        if history is None:
+            raise RuntimeError(f"Missing flight history query in the SQLite trace for {PROFILE}")
         for row in db.query("EXPLAIN QUERY PLAN " + history):
             print(" ", row["detail"])
     return pages
@@ -96,6 +108,7 @@ def measure(client, databases):
     return samples
 
 
+@patch("app.date", BenchmarkDate)
 def main():
     """Run on two temporary copies of the same data, differing only by one index."""
     with TemporaryDirectory() as directory, patch.dict(

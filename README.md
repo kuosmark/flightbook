@@ -64,14 +64,16 @@ With Flask installed, run the benchmark from the project directory.
 python benchmark.py
 ```
 
-The [benchmark](benchmark.py) creates two temporary databases with the same 1,000 travellers, 100,000 flights and 50,000 ratings. A fixed random seed mixes travellers, dates and routes. Only one copy has the `flights_user_date` index. The script checks that both copies render identical profiles and show the correct first two pages of Traveller1’s history (20 flights per page, 100 in total).
+The [benchmark](benchmark.py) creates two temporary databases with the same 1,000 travellers, 100,000 flights and 50,000 ratings. A fixed random seed mixes travellers, dates and routes. The benchmark uses 1 December 2026 as today’s date so the “Flights this year” count stays the same on future runs.
+
+Only one copy has the `flights_user_date` index. The script checks that both copies render identical profiles and show the correct first two pages of Traveller1’s history (20 flights per page, 100 in total).
 
 On 13 December 2026, the median time to generate the first page of `/travellers/Traveller1` fell by **85%** with the index (macOS on Apple silicon, Python 3.12.16, SQLite 3.55.0).
 
 | Flight history | Median | Middle 50% of requests |
 | --- | ---: | ---: |
-| Without `flights_user_date` | 19.30 ms | 19.06–19.50 ms |
-| With `flights_user_date` | 2.88 ms | 2.83–2.99 ms |
+| Without `flights_user_date` | 18.03 ms | 17.67–18.42 ms |
+| With `flights_user_date` | 2.72 ms | 2.61–2.90 ms |
 
 After three warm-up requests per database, Flask’s test client made 20 timed requests to each, alternating which went first. Timings cover the flight list, profile statistics and HTML generation. They exclude data setup, network transfer and browser rendering.
 
