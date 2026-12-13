@@ -239,6 +239,26 @@ class ProfilesTest(unittest.TestCase):
         self.assertEqual(self.client.get(self.path + "?from=INVALID").status_code, 400)
         self.assertEqual(self.client.get(self.path + "?page=999").status_code, 404)
 
+    @patch.object(flights, "PAGE_SIZE", 1)
+    def test_profile_account_links_return_to_filtered_history(self):
+        """Registration confirms success once, beside the history the guest was reading."""
+        self.add(airline="Finnair")
+        self.add(airline="Finnair")
+        target = self.path + "?page=2&airline=Finnair#history-heading"
+        links = Page(self.client.get(target)).links
+        for path in ("/login", "/register"):
+            link = next(urlparse(link) for link in links if urlparse(link).path == path)
+            self.assertEqual(parse_qs(link.query), {"next": [target]})
+        form = Page(self.client.get(next(link for link in links if link.startswith("/register?"))))
+        password = "a long test password"
+        response = self.client.post(next(iter(form.csrf_tokens)), data=form.values | {
+            "username": "NewTraveller", "password": password, "confirmation": password})
+        self.assertEqual(response.location, target)
+        page = self.client.get(target).get_data(as_text=True)
+        self.assertEqual(page.count("Account created."), 1)
+        self.assertLess(page.index('id="history-heading"'), page.index("Account created."))
+        self.assertNotIn(b"Account created.", self.client.get(target).data)
+
     def test_history_orders_departure_dates_before_entry_ids(self):
         """Later additions of older flights must not lead the profile history."""
         newer = self.add(departure_date="2025-02-01")

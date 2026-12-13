@@ -46,9 +46,12 @@ def create(flight_id, user_id, body):
 
 
 def update(comment_id, user_id, body):
-    """Change only the comment author's text, retaining its creation time."""
-    db.execute("UPDATE comments SET body = ? WHERE id = ? AND user_id = ?",
-               [body, comment_id, user_id])
+    """Return whether the author's comment still existed when the edit was saved."""
+    with db.get_connection() as connection:
+        cursor = connection.execute(
+            "UPDATE comments SET body = ? WHERE id = ? AND user_id = ?",
+            [body, comment_id, user_id])
+        return cursor.rowcount == 1
 
 
 def delete(comment_id, user_id):

@@ -9,6 +9,9 @@
     {% include "profile_statistics.html" %}
   {% endif %}
   <section id="history-heading" aria-label="Flight history">
+    {% with registration_categories=["registration-return"] %}
+      {% include "registration_notice.html" %}
+    {% endwith %}
     {% if statistics.total %}<h2>Flight history</h2>{% endif %}
     {% include "flight_list.html" %}
   </section>

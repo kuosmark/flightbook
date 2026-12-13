@@ -697,6 +697,10 @@ a.button {
   overflow-wrap: anywhere;
 }
 
+.traveller-profile > section:target {
+  scroll-margin-top: 1.5rem;
+}
+
 .profile-stats {
   display: grid;
   gap: 1.5rem;
@@ -809,6 +813,11 @@ a.button {
 
 .comment-form .form-field {
   width: 100%;
+}
+
+/* Leave room for the label and registration notice above the focused field. */
+.comment-form textarea:target {
+  scroll-margin-top: 10rem;
 }
 
 .comment-empty {
