@@ -4,7 +4,7 @@
 {% block title %}{{ flight.departure_code }} → {{ flight.arrival_code }} · Flightbook{% endblock %}
 {% block content %}
 <section class="flight-section">
-  <p><a href="{{ back_url }}">← Back to {{ back_label }}</a></p>
+  <p class="flight-back"><a href="{{ back_url }}">← Back to {{ back_label }}</a></p>
   <h1>{{ flight.departure_code }} → {{ flight.arrival_code }}</h1>
   <p>{{ flight.departure_name or flight.departure_code }} → {{ flight.arrival_name or flight.arrival_code }}</p>
   <p class="byline">
