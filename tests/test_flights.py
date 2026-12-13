@@ -730,6 +730,21 @@ class FlightsTest(unittest.TestCase):
                 reloaded = self.client.get(returned.location)
                 self.assertEqual(Page(reloaded).values["to"], "LHR")
 
+    def test_picker_draft_matches_path_and_decoded_filters(self):
+        """Only the intended list consumes a draft, even if a browser encodes punctuation."""
+        for airline in ("Finnair?", "L'Avion"):
+            with self.subTest(airline=airline):
+                returned = self.client.get("/", query_string={
+                    "applied_airline": airline, "airline": airline, "find": "to", "pick": "AMS"})
+                self.assertEqual(returned.status_code, 303)
+                target = returned.location.replace("'", "%27")
+                profile = self.client.get("/travellers/Traveller" + target[1:])
+                self.assertEqual(Page(profile).values["to"], "")
+                other = self.client.get("/?airline=Other")
+                self.assertEqual(Page(other).values["to"], "")
+                self.assertEqual(Page(self.client.get(target)).values["to"], "AMS")
+                self.assertEqual(Page(self.client.get(target)).values["to"], "")
+
     def test_finder_preserves_unfiltered_page_with_an_incomplete_draft(self):
         """Page two remains visible while picking an airport with another field unfinished."""
         with app.app_context():

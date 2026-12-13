@@ -1,5 +1,7 @@
 """Navigation between flight lists, airport searches and individual entries."""
 
+from urllib.parse import parse_qs, urlsplit
+
 from flask import abort, g, redirect, request, session, url_for
 
 import flights
@@ -32,9 +34,12 @@ def return_to_search(previous, draft, picked):
 def restore_filter_draft(filters):
     """Use the airport picker's draft once, on the list it came from."""
     pending = session.get("airport_return")
-    if pending and pending["target"] == request.full_path.rstrip("?"):
-        session.pop("airport_return")
-        return pending["draft"], pending["picked"], pending["field"]
+    if pending:
+        target = urlsplit(pending["target"])
+        params = parse_qs(target.query, keep_blank_values=True)
+        if target.path == request.path and params == request.args.to_dict(flat=False):
+            session.pop("airport_return")
+            return pending["draft"], pending["picked"], pending["field"]
     return filters.copy(), {}, None
 
 
