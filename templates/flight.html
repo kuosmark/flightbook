@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% set next_url = url_for('flight_detail', flight_id=flight.id, _anchor='comments', **return_params) %}
+{% set next_url = url_for('flight_detail', flight_id=flight.id, **return_params) %}
 {% from "rating.html" import rating_label, stars %}
 {% block title %}{{ flight.departure_code }} → {{ flight.arrival_code }} · Flightbook{% endblock %}
 {% block content %}

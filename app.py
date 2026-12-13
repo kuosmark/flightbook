@@ -148,7 +148,9 @@ def register():
                 errors["username"] = "That username is already taken."
             else:
                 start_session(user_id)
-                flash("Account created. You’re logged in.", "registration")
+                anchored = next_url and next_url.endswith(("#history-heading", "#comment-body"))
+                flash("Account created. You’re logged in.",
+                      "registration-return" if anchored else "registration")
                 return redirect(next_url or url_for("index"))
     return render_template("register.html", username=username, errors=errors, next_url=next_url), (
         400 if errors else 200)
@@ -273,7 +275,7 @@ def flight_listing(profile=None):
     return render_template("profile.html" if profile is not None else "index.html",
                            entries=entries, page=page, profile=profile, statistics=statistics,
                            pagination=flight_pagination(page, total),
-                           back_url=back_url,
+                           back_url=back_url, next_url=back_url,
                            return_params=navigation.list_return_params(
                                page, applied_filters, profile),
                            filters=applied_filters, draft=draft, errors=errors,

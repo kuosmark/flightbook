@@ -328,15 +328,14 @@ class CommentRecoveryTest(CommentCase):
     """Return readers to the discussion after sign-in or an expired submission."""
 
     def test_login_to_comment_returns_to_the_discussion(self):
-        """A login retry preserves the flight, list filters and comments anchor."""
+        """Only Log in to comment targets the comment field, even after a retry."""
         self.sign_in(None)
-        target = self.path + "?airline=A%26B&page=2"
+        target = self.path + "?page=2&airline=A%26B"
         page = Page(self.client.get(target))
-        account_links = [link for link in page.links if link.startswith("/login?")]
-        self.assertEqual(len(account_links), 2)
-        self.assertEqual(account_links[0], account_links[1])
-        self.assertIn(account_links[0].replace("/login?", "/register?", 1), page.links)
-        form = Page(self.client.get(account_links[0]))
+        header, discussion = [link for link in page.links if link.startswith("/login?")]
+        self.assertEqual(parse_qs(urlsplit(header).query), {"next": [target]})
+        self.assertIn(header.replace("/login?", "/register?", 1), page.links)
+        form = Page(self.client.get(discussion))
         action = next(iter(form.csrf_tokens))
         retry = self.client.post(action, data=form.values | {"username": "CommentAuthor"})
         self.assertEqual(retry.status_code, 400)
@@ -346,8 +345,42 @@ class CommentRecoveryTest(CommentCase):
         destination = urlsplit(response.location)
         self.assertEqual(destination.path, self.path)
         self.assertEqual(parse_qs(destination.query), {"airline": ["A&B"], "page": ["2"]})
-        self.assertEqual(destination.fragment, "comments")
+        self.assertEqual(destination.fragment, "comment-body")
+        self.assertIn(b'id="comment-body"', self.client.get(response.location).data)
         self.assertEqual(self.rows(), [])
+
+    def register_from_discussion(self):
+        """Create an account from the comment prompt and return the redirect target."""
+        self.sign_in(None)
+        page = Page(self.client.get(self.path))
+        login = [link for link in page.links if link.startswith("/login?")][-1]
+        links = Page(self.client.get(login)).links
+        register = next(link for link in links if link.startswith("/register?"))
+        form = Page(self.client.get(register))
+        password = "a long test password"
+        response = self.client.post(next(iter(form.csrf_tokens)), data=form.values | {
+            "username": "NewReader", "password": password, "confirmation": password})
+        self.assertEqual(response.location, self.path + "#comment-body")
+        return response.location
+
+    def test_registration_to_comment_shows_notice_by_form(self):
+        """A reader creating an account sees the confirmation at the comment form."""
+        target = self.register_from_discussion()
+        html = self.client.get(target).get_data(as_text=True)
+        self.assertEqual(html.count("Account created."), 1)
+        self.assertLess(html.index('id="comments"'), html.index("Account created."))
+        self.assertLess(html.index("Account created."), html.index('id="comment-body"'))
+        self.assertNotIn(b"Account created.", self.client.get(self.path).data)
+
+    def test_registration_notice_survives_a_deleted_destination(self):
+        """A missing flight must not hide a successful registration."""
+        target = self.register_from_discussion()
+        with app.app_context():
+            flights.delete(self.flight_id, self.owner)
+        response = self.client.get(target)
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.data.count(b"Account created."), 1)
+        self.assertNotIn(b"Account created.", self.client.get("/").data)
 
     def test_expired_comment_links_back_to_discussion(self):
         """Expired or unsigned comment submissions have a safe path back."""

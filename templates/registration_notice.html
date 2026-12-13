@@ -1,4 +1,5 @@
-{% for message in get_flashed_messages(category_filter=["registration"]) %}
+{% set categories = registration_categories|default(["registration"]) %}
+{% for message in get_flashed_messages(category_filter=categories) %}
   <p class="registration-notice" role="status">
     <span aria-hidden="true">✓</span> {{ message }}
   </p>

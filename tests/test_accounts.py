@@ -14,6 +14,7 @@ from html_helpers import Page, csrf_token
 from database_helpers import temporary_database
 from app import app
 import db
+import flights
 import users
 
 
@@ -260,6 +261,32 @@ class AccountsTest(AccountCase):
 
 class AccountRecoveryTest(AccountCase):
     """Account return destinations and branded error recovery."""
+
+    @patch.object(flights, "PAGE_SIZE", 1)
+    def test_explore_header_preserves_filtered_page(self):
+        """Both account links retain the applied search, including after a login retry."""
+        with app.app_context():
+            owner = users.create_user("Markus", self.password)
+            values = dict.fromkeys(flights.FIELDS, "") | {
+                "departure_date": "2025-01-01", "departure_code": "HEL", "arrival_code": "AMS",
+                "airline": "A&B"}
+            first = flights.save(values, owner)
+            flights.save(values, owner)
+        target = "/?page=2&airline=A%26B"
+        links = Page(self.client.get(target)).links
+        for path in ("/login", "/register"):
+            link = next(urlsplit(link) for link in links if urlsplit(link).path == path)
+            self.assertEqual(parse_qs(link.query), {"next": [target]})
+        form = Page(self.client.get(next(link for link in links if link.startswith("/login?"))))
+        retry = self.client.post(next(iter(form.csrf_tokens)), data=form.values | {
+            "username": "Markus"})
+        self.assertEqual(retry.status_code, 400)
+        form = Page(retry)
+        response = self.client.post(next(iter(form.csrf_tokens)), data=form.values | {
+            "password": self.password})
+        self.assertEqual(response.location, target)
+        html = self.client.get(response.location).get_data(as_text=True)
+        self.assertIn(f'id="flight-{first}"', html)
 
     def test_protected_page_returns_after_registration(self):
         """Follow a personal diary bookmark through login and registration."""
